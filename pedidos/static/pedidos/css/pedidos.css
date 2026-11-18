@@ -28,7 +28,7 @@
 .opcoes-separador { display: flex; align-items: center; gap: var(--esp-2); margin: 4px 0 0; color: var(--texto-secundario); font-size: 15px; }
 .opcoes-separador::before, .opcoes-separador::after { content: ""; flex: 1 1 var(--esp-3); height: 1px; background: var(--borda); }
 .inicio-nota { margin-top: 4px; font-size: 14px; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .opcoes-separador { text-align: center; }
   .opcoes-separador::before, .opcoes-separador::after { content: none; }
   .consulta-chamada { padding-left: 20px; }
@@ -151,7 +151,7 @@ html:not(.js) .formulario-pedido { display: none; }
 .sucesso-acoes { justify-content: center; gap: 12px; margin-top: var(--esp-3); }
 .sucesso-acoes form { margin: 0; }
 .sucesso-acoes .botao { min-height: 52px; padding-inline: 28px; font-size: 16px; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .sucesso-numero { font-size: 36px; }
   .sucesso-dados > div { padding-inline: 20px; }
   .sucesso-cartao .sucesso-itens { padding-inline: 20px; }
@@ -162,7 +162,7 @@ html:not(.js) .formulario-pedido { display: none; }
 .consulta-formulario { padding: var(--esp-3); border-radius: var(--raio-bloco); background: var(--superficie); }
 .consulta-formulario .campo-flutuante { --campo-fundo: var(--fundo); }
 .consulta-formulario .botao { min-height: 52px; padding-inline: 28px; font-size: 16px; }
-@media (max-width: 600px) { .consulta-formulario { padding: 20px var(--esp-2); border-radius: 24px; } .consulta-formulario .botao { width: 100%; } }
+@media (max-width: 640px) { .consulta-formulario { padding: 20px var(--esp-2); border-radius: 24px; } .consulta-formulario .botao { width: 100%; } }
 .consulta-cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-1) var(--esp-2); }
 .consulta-cabecalho .cartao-titulo { margin: 0; }
 .consulta-resultado, .consulta-formulario { scroll-margin-top: calc(64px + var(--esp-3)); }
@@ -956,7 +956,7 @@ html:not(.js) [data-quantidade] { display: none; }
 .ritmo-publico .passo-corpo { grid-column: 1 / -1; gap: 20px; }
 .ritmo-publico .passo .campo-flutuante { --campo-fundo: var(--fundo); }
 .ritmo-publico .passo textarea.campo-entrada { min-height: 112px; padding: 16px; font-size: 16px; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   .ritmo-publico .passo { padding: 20px var(--esp-2); border-radius: 24px; }
 }
 

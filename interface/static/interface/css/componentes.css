@@ -112,7 +112,7 @@ select.campo-entrada { padding-right: 36px; }
      grade, na altura do controle mais alto ao lado. */
   .grade-saida > .campo-check-caixa { align-self: stretch; margin-top: 27px; }
 }
-@container (min-width: 760px) {
+@container (min-width: 768px) {
   .grade-saida { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* O centro de custo também: a regra das duas colunas (aos pares com a placa) é mais específica e
      valeria aqui. */
@@ -446,7 +446,7 @@ html:not(.js) .dialogo-confirmacao [data-fechar-dialogo]:not([formmethod="dialog
 /* Grade de colunas iguais: a última linha não estica um campo sozinho pela largura toda. A busca
    (primeiro campo) ocupa duas colunas quando há espaço. */
 .filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); align-items: end; gap: var(--esp-2); }
-@media (min-width: 640px) { .filtros-campo:first-of-type { grid-column: span 2; } }
+@media (min-width: 641px) { .filtros-campo:first-of-type { grid-column: span 2; } }
 /* A coluna da grade também precisa de minmax(0, 1fr): sem ela, o texto longo de um filtro preenchido alarga a coluna além do campo e o controle passa por cima do vizinho. */
 .filtros-campo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; flex: 1 1 160px; min-width: 0; }
 .filtros-acoes { display: flex; align-items: center; gap: var(--esp-2); }
@@ -631,7 +631,7 @@ html:not(.js) .filtros-alternar { display: none; }
 .recusa-titulo { font-size: 20px; }
 .recusa-titulo + .recusa-texto { margin-top: calc(-1 * var(--esp-1)); color: var(--texto-secundario); }
 .recusa .acoes { margin-top: var(--esp-1); }
-@media (max-width: 600px) { .recusa { padding: 20px var(--esp-2); border-radius: 24px; } }
+@media (max-width: 640px) { .recusa { padding: 20px var(--esp-2); border-radius: 24px; } }
 
 /* Dados (rótulo e valor) */
 .dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--esp-2) var(--esp-3); }
@@ -704,8 +704,8 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
 .indicador-dica:hover { color: var(--texto); }
 .indicador-dica::after { content: ""; position: absolute; top: 50%; left: 0; right: 0; height: var(--altura-controle); transform: translateY(-50%); }
 .indicador-acao.dica-flutuante { align-self: stretch; }
-@media (max-width: 1180px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) {
+@media (max-width: 1024px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
   .indicadores { grid-template-columns: minmax(0, 1fr); }
   .indicador { min-height: 0; }
 }
@@ -823,7 +823,7 @@ label.chip::after, .chip-menu > summary::after, .chip-link::after { content: "";
 .filtros-linha-acoes { display: flex; align-items: center; gap: var(--esp-1); margin-left: auto; }
 .filtros-linha-acoes .botao-texto { font-size: 13px; }
 .js .filtros-enviar { display: none; }
-@media (max-width: 860px) {
+@media (max-width: 1024px) {
   .filtros-divisor { display: none; }
   .filtros-material { flex-basis: 100%; min-width: 0; max-width: none; }
 }
