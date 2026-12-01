@@ -16,7 +16,7 @@ $global:AlmoxTestePastaProjeto = @()
 $global:AlmoxTesteVolumes = @()
 $global:AlmoxTesteVolumesExistentes = @()
 $global:AlmoxTesteOrigemVolume = @()
-$global:AlmoxTesteDigest = 'ghcr.io/joaozuneda10/centralalmoxarifado-django-docker@sha256:' + ('a' * 64)
+$global:AlmoxTesteDigest = 'ghcr.io/joaozuneda11/centralalmoxarifado-django-docker@sha256:' + ('a' * 64)
 
 function docker {
     $linha = $args -join ' '
