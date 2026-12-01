@@ -131,7 +131,7 @@ html:not(.js) .formulario-pedido { display: none; }
 
 /* Tela de sucesso: o ✓ no contêiner ok, o número grande, o cartão tonal e as ações centradas. */
 .sucesso-pedido { display: grid; justify-items: center; gap: 4px; text-align: center; animation: subir 0.4s ease both; }
-.pagina-larga .sucesso-pedido { width: 100%; max-width: 760px; margin-inline: auto; }
+.pagina-larga .sucesso-pedido { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; }
 .sucesso-icone {
   display: inline-flex; width: 72px; height: 72px; margin-bottom: 12px; align-items: center; justify-content: center;
   border-radius: 50%; background: var(--ok-superficie); color: var(--ok-texto);
@@ -144,24 +144,24 @@ html:not(.js) .formulario-pedido { display: none; }
 .sucesso-dados { margin: 0; }
 .sucesso-dados > div { display: flex; justify-content: space-between; gap: var(--esp-2); padding: 12px var(--esp-3); }
 .sucesso-dados dt { color: var(--texto-secundario); }
-.sucesso-dados dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; }
+.sucesso-dados dd { margin: 0; font-weight: 500; text-align: right; overflow-wrap: anywhere; word-break: break-word; }
 .sucesso-cartao .sucesso-itens { max-width: none; margin: 0; padding: 4px var(--esp-3) 12px; border-top: 1px solid var(--borda); }
 .sucesso-cartao .sucesso-itens li { padding: var(--esp-1) 0; border-bottom: 0; }
 .sucesso-pedido > .aviso { width: 100%; text-align: left; }
 .sucesso-acoes { justify-content: center; gap: 12px; margin-top: var(--esp-3); }
 .sucesso-acoes form { margin: 0; }
-.sucesso-acoes .botao { min-height: 52px; padding-inline: 28px; font-size: 16px; }
+.sucesso-acoes .botao { min-height: 52px; padding-left: 28px; padding-right: 28px; font-size: 16px; }
 @media (max-width: 600px) {
   .sucesso-numero { font-size: 36px; }
-  .sucesso-dados > div { padding-inline: 20px; }
-  .sucesso-cartao .sucesso-itens { padding-inline: 20px; }
+  .sucesso-dados > div { padding-left: 20px; padding-right: 20px; }
+  .sucesso-cartao .sucesso-itens { padding-left: 20px; padding-right: 20px; }
   .sucesso-acoes, .sucesso-acoes form { width: 100%; }
   .sucesso-acoes .botao { width: 100%; }
 }
 /* Consulta pública (spec 011): o formulário num bloco tonal, como os passos do pedido. */
 .consulta-formulario { padding: var(--esp-3); border-radius: var(--raio-bloco); background: var(--superficie); }
 .consulta-formulario .campo-flutuante { --campo-fundo: var(--fundo); }
-.consulta-formulario .botao { min-height: 52px; padding-inline: 28px; font-size: 16px; }
+.consulta-formulario .botao { min-height: 52px; padding-left: 28px; padding-right: 28px; font-size: 16px; }
 @media (max-width: 600px) { .consulta-formulario { padding: 20px var(--esp-2); border-radius: 24px; } .consulta-formulario .botao { width: 100%; } }
 .consulta-cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--esp-1) var(--esp-2); }
 .consulta-cabecalho .cartao-titulo { margin: 0; }
@@ -761,27 +761,28 @@ html:not(.js) #dialogo-lancar { display: none; }
 .selo[hidden] { display: none; }
 .selo .icone { width: 12px; height: 12px; }
 .selo-pulso { box-shadow: 0 0 0 3px color-mix(in srgb, var(--destaque) 28%, transparent); transition: box-shadow var(--transicao); }
-.js .material:has([data-adicionar]) {
+.js .material.material-dois-passos {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 12px;
   transition: background-color var(--transicao);
 }
-.js .material:has([data-adicionar]) .material-dados { position: relative; transition: opacity var(--transicao); }
+.js .material.material-dois-passos .material-dados { position: relative; transition: opacity var(--transicao); }
 /* O canto do "+" e do ✕ só afasta a primeira linha do nome (um flutuante de uma linha de altura): da
    segunda em diante o nome usa a largura toda. Fixo nos dois estados, para abrir não refazer a quebra. */
-.js .material:has([data-adicionar]) .material-titulo, .js .carrinho-linha .material-titulo { display: block; }
-.js .material:has([data-adicionar]) .material-titulo::before, .js .carrinho-linha .material-titulo::before {
+.js .material.material-dois-passos .material-titulo, .js .carrinho-linha .material-titulo { display: block; }
+.js .material.material-dois-passos .material-titulo::before, .js .carrinho-linha .material-titulo::before {
   content: ""; float: right; width: 32px; height: 20px;
 }
 /* Selo e unidade longa: o texto da informação quebra por dentro e o selo (que não quebra) desce para a
    linha de baixo, à esquerda, em vez de entortar a linha. */
-.js .material:has([data-adicionar]) .material-info > .texto-secundario { min-width: 0; }
-.js .material:has([data-adicionar]) .material-no-pedido { flex: none; }
+.js .material.material-dois-passos .material-info > .texto-secundario { min-width: 0; }
+.js .material.material-dois-passos .material-no-pedido { flex: none; }
 .js .material-abrir {
-  display: block; position: absolute; z-index: 1; inset: -14px calc(-1 * var(--esp-2));
+  display: block; position: absolute; z-index: 1; top: -14px; bottom: -14px; left: calc(-1 * var(--esp-2)); right: calc(-1 * var(--esp-2));
+  width: calc(100% + 2 * var(--esp-2)); /* o Chrome 79 não estica um <button> absoluto entre left e right */
   padding: 0; border: 0; border-radius: 0; background: transparent; color: transparent; font-size: 0; cursor: pointer;
 }
 /* O cinza do cursor cobre a célula toda (também a linha da quantidade, quando aberta), não só o botão. */
-.js .material:has([data-adicionar]):hover { background: var(--superficie); }
+.js .material.material-dois-passos:hover { background: var(--superficie); }
 .js .material-abrir:focus-visible { outline: 2px solid var(--destaque); outline-offset: -2px; }
 .js .material-mais {
   display: inline-flex; position: absolute; top: 0; right: -2px; width: 20px; height: 20px;
@@ -789,11 +790,11 @@ html:not(.js) #dialogo-lancar { display: none; }
 }
 .js .material-mais .icone { width: 20px; height: 20px; }
 /* Aberta: barra azul à esquerda; o "+" dá lugar ao ✕. */
-.js .material:has([data-adicionar].aberto) { box-shadow: inset 3px 0 0 var(--destaque); }
-.js .material:has([data-adicionar].aberto) .material-mais { display: none; }
+.js .material.material-dois-passos.linha-aberta { box-shadow: inset 3px 0 0 var(--destaque); }
+.js .material.material-dois-passos.linha-aberta .material-mais { display: none; }
 /* Com uma aberta, as outras recuam (cinza mais claro, ainda legível: ~5:1) e seguem clicáveis. */
-.js .lista-materiais:has([data-adicionar].aberto) .material:not(:has([data-adicionar].aberto)) .material-dados { opacity: 0.6; }
-.js .lista-materiais:has([data-adicionar].aberto) .material:not(:has([data-adicionar].aberto)):hover .material-dados { opacity: 0.9; }
+.js .lista-materiais.lista-com-aberta .material:not(.linha-aberta) .material-dados { opacity: 0.6; }
+.js .lista-materiais.lista-com-aberta .material:not(.linha-aberta):hover .material-dados { opacity: 0.9; }
 /* A ação só existe aberta. Colunas: a quantidade (146px) e o botão (7.5em, até 90px em tela estreita);
    a linha cabe nos 254px úteis de uma tela de 320px. */
 .js [data-adicionar]:not(.aberto) { display: none; }
@@ -804,7 +805,7 @@ html:not(.js) #dialogo-lancar { display: none; }
 .js [data-adicionar].aberto .material-qtd { display: contents; }
 .js [data-adicionar].aberto .quantidade { grid-column: 1; justify-self: start; position: relative; z-index: 2; }
 .js [data-adicionar].aberto [data-adicionar-confirmar] {
-  grid-column: 2; width: 100%; min-width: 0; padding-inline: var(--esp-1); position: relative; z-index: 2;
+  grid-column: 2; width: 100%; min-width: 0; padding-left: var(--esp-1); padding-right: var(--esp-1); position: relative; z-index: 2;
 }
 .js [data-adicionar].aberto .material-cancelar {
   position: absolute; z-index: 2; top: 4px; right: 4px; display: inline-flex; width: 40px; min-height: 40px;
@@ -824,17 +825,17 @@ html:not(.js) [data-quantidade] { display: none; }
 .carrinho-qtd-texto strong { font-family: var(--fonte-titulo); font-weight: 600; font-variant-numeric: tabular-nums; }
 .js .carrinho-linha {
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 8px;
-  padding-inline: 12px; transition: background-color var(--transicao);
+  padding-left: 12px; padding-right: 12px; transition: background-color var(--transicao);
 }
 .js .carrinho-linha:hover { background: var(--superficie); }
-.js .carrinho-linha > .material-abrir { inset: 0; }
+.js .carrinho-linha > .material-abrir { top: 0; right: 0; bottom: 0; left: 0; width: 100%; }
 .js .carrinho-linha .material-dados { position: relative; transition: opacity var(--transicao); }
 .js .carrinho-linha .material-mais { right: 0; }
 .js .carrinho-acoes {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--esp-1);
   transition: opacity var(--transicao);
 }
-.js .carrinho-acoes .carrinho-qtd-texto { display: block; grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
+.js .carrinho-acoes .carrinho-qtd-texto { display: block; grid-column: 1; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .js .carrinho-remover { grid-column: 2; justify-self: end; position: relative; z-index: 2; }
 .js .carrinho-qtd-area { display: none; }
 .js .carrinho-qtd-area > .texto-secundario { display: none; }
@@ -842,20 +843,20 @@ html:not(.js) [data-quantidade] { display: none; }
 .js [data-alterar].aberto .carrinho-qtd-area { display: contents; }
 .js [data-alterar].aberto .quantidade { grid-column: 1; grid-row: 2; justify-self: start; position: relative; z-index: 2; }
 .js [data-alterar].aberto .carrinho-confirmar {
-  display: inline-flex; grid-column: 2; grid-row: 2; min-width: 6.5rem; padding-inline: var(--esp-1); position: relative; z-index: 2;
+  display: inline-flex; grid-column: 2; grid-row: 2; min-width: 6.5rem; padding-left: var(--esp-1); padding-right: var(--esp-1); position: relative; z-index: 2;
 }
 .js [data-alterar].aberto .carrinho-cancelar {
   display: inline-flex; position: absolute; z-index: 2; top: 0; right: 2px; width: 40px; min-height: 40px;
   color: var(--erro-texto);
 }
 .js [data-alterar].aberto .carrinho-cancelar:hover { background: var(--erro-superficie); color: var(--erro-texto); }
-.js .carrinho-linha:has([data-alterar].aberto) { box-shadow: inset 3px 0 0 var(--destaque); }
-.js .carrinho-linha:has([data-alterar].aberto) .material-mais { display: none; }
+.js .carrinho-linha.linha-aberta { box-shadow: inset 3px 0 0 var(--destaque); }
+.js .carrinho-linha.linha-aberta .material-mais { display: none; }
 /* Com uma aberta, as outras recuam (cinza mais claro, ainda legível) e seguem clicáveis. */
-.js .carrinho-lista:has([data-alterar].aberto) .carrinho-linha:not(:has([data-alterar].aberto)) > .material-dados,
-.js .carrinho-lista:has([data-alterar].aberto) .carrinho-linha:not(:has([data-alterar].aberto)) > .carrinho-acoes { opacity: 0.6; }
-.js .carrinho-lista:has([data-alterar].aberto) .carrinho-linha:not(:has([data-alterar].aberto)):hover > .material-dados,
-.js .carrinho-lista:has([data-alterar].aberto) .carrinho-linha:not(:has([data-alterar].aberto)):hover > .carrinho-acoes { opacity: 0.9; }
+.js .carrinho-lista.lista-com-aberta .carrinho-linha:not(.linha-aberta) > .material-dados,
+.js .carrinho-lista.lista-com-aberta .carrinho-linha:not(.linha-aberta) > .carrinho-acoes { opacity: 0.6; }
+.js .carrinho-lista.lista-com-aberta .carrinho-linha:not(.linha-aberta):hover > .material-dados,
+.js .carrinho-lista.lista-com-aberta .carrinho-linha:not(.linha-aberta):hover > .carrinho-acoes { opacity: 0.9; }
 
 /* Histórico das edições do atendimento (detalhe, só na tela): recolhido, uma entrada por edição
    salva com quem e quando em cima e as frases do que mudou embaixo. */
@@ -885,6 +886,7 @@ html:not(.js) [data-quantidade] { display: none; }
 .folha-chamada { display: grid; justify-items: start; gap: var(--esp-meio); margin-bottom: var(--esp-2); }
 .folha {
   width: min(640px, calc(100% - 2 * var(--esp-2))); max-height: calc(100vh - 2 * var(--esp-4));
+  overflow-y: auto; /* o `dialog:modal { overflow: auto }` dos navegadores atuais, que o Chrome 79 não tem */
   padding: 0; color: inherit; background: var(--fundo); border: 1px solid var(--borda);
   border-radius: var(--raio-cartao); box-shadow: var(--sombra-elevada);
 }
@@ -900,7 +902,7 @@ html:not(.js) [data-quantidade] { display: none; }
   display: grid; grid-template-columns: minmax(0, 1fr) 96px; align-items: center; gap: var(--esp-meio) var(--esp-2);
   padding: 10px 0; border-top: 1px solid var(--borda);
 }
-.folha-material { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; cursor: pointer; }
+.folha-material { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; word-break: break-word; cursor: pointer; }
 .folha-qtd { width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
 .folha-motivo { justify-self: end; }
 .folha-linha-bloqueada .folha-material { opacity: 0.6; cursor: default; }
@@ -930,7 +932,7 @@ html:not(.js) [data-quantidade] { display: none; }
 .meus-pedidos-linha:hover { border-color: var(--borda-forte, var(--borda)); text-decoration: none; }
 .meus-pedidos-cabeca { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); flex-wrap: wrap; }
 .meu-pedido-itens { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--esp-2); }
-.meu-pedido-itens > li { display: grid; gap: 2px; padding-block: var(--esp-1); border-bottom: 1px solid var(--borda); }
+.meu-pedido-itens > li { display: grid; gap: 2px; padding-top: var(--esp-1); padding-bottom: var(--esp-1); border-bottom: 1px solid var(--borda); }
 .meu-pedido-itens > li:last-child { border-bottom: 0; }
 .meu-pedido-itens .icone { width: 14px; height: 14px; vertical-align: -2px; }
 
@@ -983,20 +985,20 @@ html:not(.js) [data-quantidade] { display: none; }
    "+" num círculo que ganha o fundo tonal no cursor; a aberta tem a superfície e a barra azul de 4px. */
 .ritmo-publico .busca-painel { border: 0; box-shadow: inset 0 0 0 1px var(--borda); }
 .ritmo-publico .lista-materiais .material { min-height: 64px; padding: 12px 12px 12px var(--esp-2); }
-.js .ritmo-publico .lista-materiais .material-abrir { inset: -12px -12px -12px calc(-1 * var(--esp-2)); }
+.js .ritmo-publico .lista-materiais .material-abrir { top: -12px; right: -12px; bottom: -12px; left: calc(-1 * var(--esp-2)); width: calc(100% + 12px + var(--esp-2)); }
 .ritmo-publico .material-dados strong { font-weight: 500; }
 .ritmo-publico .material-info > .texto-secundario { font-size: 14px; }
-.js .ritmo-publico .material:has([data-adicionar]) .material-titulo::before { width: 44px; }
+.js .ritmo-publico .material.material-dois-passos .material-titulo::before { width: 44px; }
 .js .ritmo-publico .material-mais {
   top: 50%; right: 0; width: 40px; height: 40px; margin-top: -20px; display: grid; place-items: center;
   border-radius: 50%; transition: background-color var(--transicao);
 }
-.js .ritmo-publico .material:has([data-adicionar]):hover { background: var(--superficie); }
-.js .ritmo-publico .material:has([data-adicionar]):hover .material-mais { background: var(--destaque-superficie); color: var(--destaque-superficie-texto); }
-.js .ritmo-publico .material:has([data-adicionar].aberto) { background: var(--superficie); box-shadow: inset 4px 0 0 var(--destaque); }
+.js .ritmo-publico .material.material-dois-passos:hover { background: var(--superficie); }
+.js .ritmo-publico .material.material-dois-passos:hover .material-mais { background: var(--destaque-superficie); color: var(--destaque-superficie-texto); }
+.js .ritmo-publico .material.material-dois-passos.linha-aberta { background: var(--superficie); box-shadow: inset 4px 0 0 var(--destaque); }
 
 /* Quantidade − / + em pílula, sem divisórias, com o número em destaque. */
-.ritmo-publico .quantidade-campo { width: 56px; border-inline: 0; font-size: 17px; }
+.ritmo-publico .quantidade-campo { width: 56px; border-left: 0; border-right: 0; font-size: 17px; }
 .ritmo-publico .quantidade .botao-icone { border-radius: 50%; color: var(--texto-secundario); }
 .ritmo-publico .quantidade .botao-icone:hover { color: var(--texto); }
 
@@ -1036,7 +1038,7 @@ html:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-cabecalho { back
 /* Na coluna do computador, o recuo da linha vem de uma regra mais específica (`.pedido-resumo
    .carrinho-linha`, no começo do arquivo): o lápis e o ✕ precisam do espaço à direita. */
 html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha { padding-right: 40px; }
-html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha:has([data-alterar].aberto) { padding-right: 52px; }
+html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha.linha-aberta { padding-right: 52px; }
 .js .ritmo-publico .carrinho-linha:hover { background: var(--superficie); }
 .js .ritmo-publico .carrinho-linha .material-titulo::before { content: none; }
 .js .ritmo-publico .carrinho-linha .material-dados { position: static; }
@@ -1047,8 +1049,8 @@ html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha:has([da
 .js .ritmo-publico .carrinho-acoes .carrinho-qtd-texto { font-size: 14px; color: var(--texto-secundario); white-space: nowrap; }
 .js .ritmo-publico .carrinho-acoes .carrinho-qtd-texto strong { color: var(--texto); }
 .js .ritmo-publico .carrinho-remover { display: none; }
-.js .ritmo-publico .carrinho-linha:has([data-alterar].aberto) { box-shadow: inset 4px 0 0 var(--destaque); padding-right: 52px; }
-.js .ritmo-publico .carrinho-linha:has([data-alterar].aberto) .material-dados { grid-column: 1 / -1; }
+.js .ritmo-publico .carrinho-linha.linha-aberta { box-shadow: inset 4px 0 0 var(--destaque); padding-right: 52px; }
+.js .ritmo-publico .carrinho-linha.linha-aberta .material-dados { grid-column: 1 / -1; }
 .js .ritmo-publico [data-alterar].aberto {
   grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-1); margin-right: -40px;
 }
@@ -1064,14 +1066,14 @@ html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha:has([da
 .ritmo-publico .carrinho-barra-contagem .carrinho-barra-rotulo { order: -1; font-size: 16px; font-weight: 600; color: var(--texto); }
 .ritmo-publico .carrinho-barra-contagem { color: var(--texto-secundario); font-size: 14px; font-weight: 400; }
 .js[data-gaveta] .ritmo-publico .carrinho-gaveta[open] {
-  max-width: 640px; margin-inline: auto; padding: 4px var(--esp-1) calc(20px + env(safe-area-inset-bottom));
+  max-width: 640px; margin-left: auto; margin-right: auto; padding: 4px var(--esp-1) calc(20px + env(safe-area-inset-bottom));
   background: var(--superficie-media); border-radius: var(--raio-bloco) var(--raio-bloco) 0 0;
 }
 .js[data-gaveta] .ritmo-publico .carrinho-gaveta[open]::before {
   content: ""; justify-self: center; width: 32px; height: 4px; margin: 8px 0 4px; border-radius: 2px; background: var(--contorno);
 }
 .js[data-gaveta] .ritmo-publico .carrinho-cabecalho { padding-top: 8px; }
-.js[data-gaveta] .ritmo-publico .carrinho-acoes-gaveta { padding-inline: var(--esp-1); }
+.js[data-gaveta] .ritmo-publico .carrinho-acoes-gaveta { padding-left: var(--esp-1); padding-right: var(--esp-1); }
 .js[data-gaveta] .ritmo-publico [data-carrinho-continuar] { background: none; border-color: transparent; color: var(--destaque); }
 
 /* Resumo dos erros do envio: o bloco no contêiner de erro, com o título. */
@@ -1091,3 +1093,48 @@ html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo .carrinho-linha:has([da
    público), e o botão desce mais um pouco. */
 .consulta-formulario { gap: 20px; }
 .consulta-formulario > .acoes { margin-top: var(--esp-1); }
+
+/* ---- Reservas para o Chrome 79 dos tablets (VERSAO_CHROME_TABLET_SAEP no .env.example) ----------
+   Cada bloco só vale no navegador sem o recurso (`html.sem-has` vem do base.html; os demais são
+   @supports): nos navegadores atuais nada aqui se aplica. */
+
+/* Fundo escurecido atrás da folha: o `color-mix()` com variável vira transparente no 79. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .folha::backdrop { background: rgba(26, 28, 33, 0.4); } /* --texto a 40% */
+}
+
+/* "Seu pedido" ao lado dos passos sem `@container` (Chrome 105): o mesmo limite de 960px, que o
+   pedidos.js já aplica tirando o `data-gaveta` do <html>. */
+@supports not (container-type: inline-size) {
+  html.js:not([data-gaveta]) .pedido-grade { grid-template-columns: minmax(0, 1fr) 340px; gap: var(--esp-3); }
+  html.js:not([data-gaveta]) .pedido-lado { contain: size; min-height: 26rem; }
+  html.js:not([data-gaveta]) .pedido-resumo { position: sticky; top: var(--esp-3); height: 100%; max-height: calc(100vh - 2 * var(--esp-3)); }
+  html.js:not([data-gaveta]) .pedido-resumo > #carrinho { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  html.js:not([data-gaveta]) .ritmo-publico .pedido-grade { grid-template-columns: minmax(0, 1fr) 360px; }
+  html.js:not([data-gaveta]) .ritmo-publico .pedido-resumo { top: calc(64px + var(--esp-2)); max-height: calc(100vh - 64px - 2 * var(--esp-2)); }
+}
+
+/* "Limpar" dentro do campo: o espaço para o botão, pela classe que o pedidos.js põe na caixa. */
+html.sem-has .com-acao.com-acao-limpar .campo-entrada { padding-right: 104px; text-overflow: ellipsis; }
+html.sem-has .com-acao.com-acao-limpar .dropdown-seta-campo { display: none; }
+@media (max-width: 480px) {
+  html.sem-has .com-acao.com-acao-limpar .campo-entrada { padding-right: 56px; }
+}
+
+/* `gap` em flex só existe a partir do Chrome 84, junto com o `revert`: no 79, margens no lugar. */
+@supports not (color: revert) {
+  .opcoes-formulario .cartao-opcao > * + *, .cartao-opcao-geral > * + * { margin-left: var(--esp-2); }
+  .opcoes-separador::before { margin-right: var(--esp-2); }
+  .opcoes-separador::after { margin-left: var(--esp-2); }
+  .consulta-chamada p { margin-right: var(--esp-2); }
+  .busca-filtro + .busca-filtro-limpar { margin-left: var(--esp-1); }
+  .busca-filtro-alternar > * + * { margin-left: var(--esp-1); }
+  .carrinho-acoes-gaveta > * + * { margin-top: var(--esp-1); }
+  .folha-acoes > * + * { margin-left: var(--esp-1); }
+  .js .ritmo-publico [data-alterar].aberto .quantidade, .js .ritmo-publico [data-alterar].aberto .carrinho-remover { margin-right: var(--esp-1); }
+  html body .sucesso-acoes { margin-bottom: -12px; }
+  html body .sucesso-acoes > * { margin-right: 12px; margin-bottom: 12px; }
+  @media (max-width: 600px) {
+    .consulta-chamada .botao { margin-top: var(--esp-2); }
+  }
+}

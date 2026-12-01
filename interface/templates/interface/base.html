@@ -9,8 +9,10 @@
   botão do menu móvel. Scripts no <head> com `defer`, nunca no <body>: ao restaurar o
   histórico o HTMX troca o <body> e re-executaria os scripts. O HTMX 4 troca o conteúdo mesmo
   em resposta 4xx/5xx: o `noSwap` impede que uma falha apague o formulário montado.
+  O `html.sem-has` marca o navegador sem `:has()` (o Chrome 79 dos tablets: VERSAO_CHROME_TABLET_SAEP no
+  .env.example), em que o `querySelector` lança erro: as regras de reserva do CSS só valem nele.
   {% endcomment %}
-  <script>document.documentElement.classList.add("js");if (matchMedia("(max-width: 767px)").matches) document.documentElement.setAttribute("data-gaveta", "");</script>
+  <script>document.documentElement.classList.add("js");if (matchMedia("(max-width: 767px)").matches) document.documentElement.setAttribute("data-gaveta", "");try{document.querySelector(":has(*)")}catch(e){document.documentElement.classList.add("sem-has")}</script>
   <meta name="htmx-config" content='{"noSwap":[204,304,"4xx","5xx"]}'>
   <link rel="icon" href="{% static 'interface/img/favicon.ico' %}" sizes="48x48">
   <link rel="icon" href="{% static 'interface/img/favicon-32.png' %}" type="image/png" sizes="32x32">
@@ -20,6 +22,7 @@
   <link rel="stylesheet" href="{% static 'interface/css/componentes.css' %}">
   <link rel="stylesheet" href="{% static 'interface/css/layouts.css' %}">
   {% block extra_css %}{% endblock %}
+  <script src="{% static 'interface/js/compat.js' %}" defer></script>
   <script src="{% static 'interface/js/shell.js' %}" defer></script>
   <script src="{% static 'interface/js/dropdown.js' %}" defer></script>
   <script src="{% static 'interface/js/filtros.js' %}" defer></script>
@@ -27,7 +30,7 @@
   <script src="{% static 'interface/js/abas.js' %}" defer></script>
   <script src="{% static 'interface/js/rolagem.js' %}" defer></script>
   <script src="{% static 'interface/js/dialogo.js' %}" defer></script>
-  <script src="{% static 'interface/vendor/htmx/htmx-4.0.0.min.js' %}" defer></script>
+  <script src="{% static 'interface/vendor/htmx/htmx-4.0.0.chrome79.min.js' %}" defer></script>
   {% block extra_head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">

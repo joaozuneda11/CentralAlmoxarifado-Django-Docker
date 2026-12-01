@@ -44,6 +44,44 @@
     else cancelarAlteracao(alterar);
   });
 
+  // Toque no campo de busca de materiais: o painel abre já no `pointerdown` e a página rola para trazer
+  // o campo ao topo (`abrirPainel`, mais abaixo); o clique desse mesmo toque cai no que passou por baixo
+  // do dedo, às vezes uma linha de material, que abria sozinha (e o toque seguinte nela a fechava).
+  // Esse clique, fora do campo, é descartado. Na captura e registrado antes dos outros, para nenhum
+  // tratador (nem o htmx) o ver. O mouse não passa por aqui (`toqueQueAbriu` só vem do toque).
+  var toqueQueAbriu = null;
+  var engolirClique = false;
+  document.addEventListener(
+    "pointerup",
+    function (e) {
+      if (toqueQueAbriu === null || e.pointerId !== toqueQueAbriu) return;
+      toqueQueAbriu = null;
+      engolirClique = true;
+      setTimeout(function () {
+        engolirClique = false;
+      }, 500);
+    },
+    true
+  );
+  document.addEventListener(
+    "pointercancel",
+    function () {
+      toqueQueAbriu = null;
+    },
+    true
+  );
+  document.addEventListener(
+    "click",
+    function (e) {
+      if (!engolirClique) return;
+      engolirClique = false;
+      if (e.target.closest && e.target.closest("#busca-q")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true
+  );
+
   // Quantidade de uma linha do pedido: ela só vai ao servidor no "Confirmar"
   // (`hx-trigger="confirmar-quantidade"`), também na saída avulsa. "Alterar" abre o − / +, e o ✕ ou
   // o Esc voltam ao valor anterior.
@@ -51,6 +89,31 @@
     var evento = new Event("confirmar-quantidade", { bubbles: true });
     campo.dispatchEvent(evento);
     return evento;
+  }
+
+  // Abrir ou fechar a quantidade de uma linha (resultado da busca ou linha do pedido) marca também o
+  // <li> (`linha-aberta`) e a lista (`lista-com-aberta`): o pedidos.css desenha a aberta e recua as
+  // outras por essas classes, não por `:has()`, que o Chrome 79 dos tablets não tem.
+  function marcarAberta(acao, aberta) {
+    var item = acao.closest("li");
+    var lista = item && item.parentElement;
+    if (item) item.classList.toggle("linha-aberta", aberta);
+    if (lista) lista.classList.toggle("lista-com-aberta", aberta || !!lista.querySelector(".linha-aberta"));
+  }
+
+  // Com o teclado aberto (campo de texto em foco), a barra fixa do pedido sai (componentes.css). Os
+  // navegadores atuais sabem disso pelo `:has()`; no que não o tem (Chrome 79 dos tablets, `html.sem-has`
+  // do base.html), o <html> ganha `teclado-aberto` enquanto um desses campos tem o foco.
+  var CAMPO_DE_TECLADO =
+    'textarea, select, input:not([type="checkbox"]):not([type="radio"]):not([type="button"]):not([type="submit"])';
+  if (document.documentElement.classList.contains("sem-has")) {
+    document.addEventListener("focusin", function (e) {
+      var teclado = !!(e.target.matches && e.target.matches(CAMPO_DE_TECLADO));
+      document.documentElement.classList.toggle("teclado-aberto", teclado);
+    });
+    document.addEventListener("focusout", function () {
+      document.documentElement.classList.remove("teclado-aberto");
+    });
   }
 
   // A linha do pedido: o botão que a abre (a linha toda, transparente) e a ação (`[data-alterar]`, com a
@@ -67,6 +130,7 @@
   function fecharAlteracao(linha, devolverFoco) {
     if (!linha || !linha.classList.contains("aberto")) return;
     linha.classList.remove("aberto");
+    marcarAberta(linha, false);
     var abrir = botaoDeAlterar(linha);
     if (!abrir) return;
     abrir.setAttribute("aria-expanded", "false");
@@ -100,6 +164,7 @@
       if (outra !== linha) cancelarAlteracao(outra);
     });
     linha.classList.add("aberto");
+    marcarAberta(linha, true);
     botaoDeAlterar(linha).setAttribute("aria-expanded", "true");
     var campo = linha.querySelector("[data-qtd-carrinho]");
     campo.focus();
@@ -868,11 +933,15 @@
     }
   }
 
-  // O "Limpar" de cada campo só aparece com o campo preenchido.
+  // O "Limpar" de cada campo só aparece com o campo preenchido. A caixa do campo ganha
+  // `com-acao-limpar` enquanto ele aparece: no navegador sem `:has()` (Chrome 79 dos tablets), é por
+  // ela que o CSS abre espaço para o botão no fim do campo.
   function mostrarLimpar(form) {
     Array.prototype.forEach.call(form.querySelectorAll("[data-limpar-campo]"), function (botao) {
       var campo = form.querySelector("#" + botao.getAttribute("data-limpar-campo"));
       botao.hidden = !campo || !campo.value;
+      var caixa = botao.closest(".com-acao");
+      if (caixa) caixa.classList.toggle("com-acao-limpar", !botao.hidden);
     });
   }
 
@@ -1116,6 +1185,7 @@
   function fecharQuantidade(acao, devolverFoco) {
     if (!acao || !acao.classList.contains("aberto")) return;
     acao.classList.remove("aberto");
+    marcarAberta(acao, false);
     var abrir = botaoDeAbrir(acao);
     if (!abrir) return;
     abrir.setAttribute("aria-expanded", "false");
@@ -1134,6 +1204,7 @@
     confirmar.setAttribute("aria-label", rotulo + " " + nomeDoMaterial(item));
     acao.toggleAttribute("data-atualizar", !!noPedido);
     acao.classList.add("aberto");
+    marcarAberta(acao, true);
     botaoDeAbrir(acao).setAttribute("aria-expanded", "true");
     campo.focus();
     var fim = campo.value.length; // cursor no fim do número, sem selecioná-lo
@@ -1419,6 +1490,7 @@
   document.addEventListener(
     "pointerdown",
     function (e) {
+      engolirClique = false; // outro toque: o clique que vier é dele
       var campo = e.target;
       if (campo.id !== "busca-q" || !aoToque()) return;
       var p = painel();
@@ -1430,6 +1502,7 @@
         esconderDica();
       } else if (!aberto) {
         campo.setAttribute("inputmode", "none");
+        toqueQueAbriu = e.pointerId;
         abrirPainel();
         mostrarDica();
       }

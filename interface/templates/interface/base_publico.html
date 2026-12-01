@@ -10,7 +10,7 @@ daqui é o único formulário de saída da página: as páginas do solicitante n
 {% block content %}
 <a class="pular" href="#main">Pular para o conteúdo</a>
 <header class="publico-topo">
-  <div class="publico-topo-interno">
+  <div class="publico-topo-interno{% if solicitante_logado %} publico-topo-com-sair{% endif %}">
     <a class="marca" href="{% url 'pedidos:inicio' %}">{% include "interface/_icone.html" with nome="caixa" %}<span>Central Almoxarifado</span></a>
     {% if solicitante_logado %}
     <nav class="publico-conta" aria-label="Sua conta">

@@ -3,7 +3,8 @@
 {% if resultados %}
 <ul class="lista-materiais">
   {% for r in resultados %}
-  <li class="material{% if r.motivo %} material-bloqueado{% endif %}" data-codigo="{{ r.item.codigo }}">
+  {# `material-dois-passos`: a linha que abre a quantidade (a do `data-adicionar`); o pedidos.css a desenha por esta classe, sem `:has()` (Chrome 79 dos tablets). #}
+  <li class="material{% if r.motivo %} material-bloqueado{% elif not um_passo %} material-dois-passos{% endif %}" data-codigo="{{ r.item.codigo }}">
     <div class="material-dados">
       <span class="material-titulo"><strong>{{ r.item.nome }}</strong></span>
       {# Com o material no pedido, o selo "N no pedido" aparece ao lado da informação (pedidos.js). Unidade longa: o selo desce para a linha de baixo, no mesmo alinhamento à esquerda. #}

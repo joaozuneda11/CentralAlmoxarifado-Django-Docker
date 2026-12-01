@@ -251,7 +251,16 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   revisão visual em `scripts/capturar_telas.py` (fora da suíte; `capturas/` fica fora do Git),
   `componentes.css` e `layouts.css`, ícones Lucide em `_icone.html`, fontes `.woff2` locais
   (Geist, DM Sans, Geist Mono), HTMX 4.0.0 vendorizado, parciais e template tags. Só tema
-  claro; o `shell.js` só cuida do menu móvel. O `dropdown.js` troca todo `select.campo-entrada` e
+  claro; o `shell.js` só cuida do menu móvel. **Chrome 79 dos tablets** (`VERSAO_CHROME_TABLET_SAEP`
+  no `.env.example`, Chrome do Android, só toque): as páginas públicas precisam rodar nele. O
+  `base.html` serve o htmx transpilado (`htmx-4.0.0.chrome79.min.js`, gerado por
+  `scripts/htmx_chrome79.sh`; nunca o edite à mão) depois do `compat.js` (só as APIs que faltam:
+  `replaceChildren`, `replaceAll`); os scripts do projeto são escritos sem `?.`, `??` e APIs novas;
+  no CSS das páginas públicas, nada de `inset` nem abreviações lógicas (`padding-inline` etc.: use as
+  físicas), e o que depende de `:has()`, `@container`, `gap` em flex ou `color-mix()` com variável
+  ganha uma reserva que só vale no navegador sem o recurso (`html.sem-has`, que o `base.html` põe,
+  ou `@supports not (...)`), para os navegadores atuais não mudarem. `tests/test_compat_navegador.py`
+  barra a volta disso. O `dropdown.js` troca todo `select.campo-entrada` e
   `input.campo-entrada[list]` por um painel no estilo do de resultados da busca de materiais, sem
   caixa de busca (no `select`, digitar pula para a opção que começa com o texto); é a base de todo
   painel flutuante: a casca (`.painel-flutuante`, em `componentes.css`) e o abrir e fechar animados
