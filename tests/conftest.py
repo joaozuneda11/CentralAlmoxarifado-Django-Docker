@@ -1,9 +1,9 @@
 import uuid
-from datetime import date
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.db import connections
+from django.utils import timezone
 
 from catalogo.models import trava_importacao
 from pedidos.models import TRAVA_LANCAMENTO
@@ -14,31 +14,31 @@ from tests.epis_cenario import usuarios as usuarios_epis
 from tests.papeis import dar_papeis
 from tests.scpi_simulado import SCPISimulado
 
-HOJE = date(2026, 10, 9)
-
 
 @pytest.fixture
 def dois_lotes():
     """Dois lotes `PENDENTE` prontos para o robô: um pedido de limpeza atendido (`P-`, 2
     linhas) e uma saída avulsa (`AV-`, 1 linha), nesta ordem. Devolve os dois números."""
     montar_cenario()
+    # Hoje, não data fixa: a conciliação só olha os últimos 9 dias e a fixa sai da janela.
+    hoje = timezone.localdate()
     usuario = get_user_model().objects.create_user(username="12345", password="x")
     pedido = registrar(LIMPEZA, envio_limpeza()).pedido
     r = confirmar_atendimento(
         pedido.id,
         uuid.uuid4(),
-        saida(),
+        saida(data=hoje.isoformat()),
         {"023.001.002": "2", "008.001.002": "1,5"},
         nao_lancar=False,
         usuario=usuario,
-        hoje=HOJE,
+        hoje=hoje,
     )
     assert r.ok, r.erros
     av = registrar_saida_avulsa(
         uuid.uuid4(),
-        EnvioSaida(saida(), itens(("023.004.001", "1"))),
+        EnvioSaida(saida(data=hoje.isoformat()), itens(("023.004.001", "1"))),
         usuario=usuario,
-        hoje=HOJE,
+        hoje=hoje,
     )
     assert av.ok, av.erros
     return pedido.numero, av.numero
