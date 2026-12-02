@@ -55,6 +55,8 @@ trap 'rm -f "$TEMPORARIO"' EXIT
   printf '%s' "$TROCADO" | npx --yes "esbuild@$ESBUILD_VERSAO" --loader=js --target="$ALVO" --minify --log-level=warning
   echo "window.htmx=htmx;})();"
 } > "$TEMPORARIO"
+# O mktemp cria com 600; o arquivo servido precisa ser legível por quem roda o servidor (644).
+chmod 644 "$TEMPORARIO"
 mv "$TEMPORARIO" "$DESTINO"
 
 echo "Gerado $DESTINO"
