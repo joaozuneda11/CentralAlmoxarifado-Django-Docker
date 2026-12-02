@@ -27,3 +27,9 @@
 .formulario-conta { gap: 20px; }
 .formulario-conta > .acoes { margin-top: var(--esp-1); }
 .formulario-conta .campo-flutuante { --campo-fundo: var(--fundo); }
+
+/* Reserva do gap em flex (Chrome 79 dos tablets): o gap em flex e o `revert` chegaram juntos no
+   Chrome 84, e os navegadores atuais nunca entram neste bloco. */
+@supports not (color: revert) {
+  .entrada .marca > .icone + span { margin-left: 12px; }
+}

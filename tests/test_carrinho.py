@@ -565,7 +565,8 @@ def test_resultado_publico_adiciona_em_dois_passos(client):
     # quantidade e o botão (que diz "Adicionar") ficam à vista.
     montar_cenario()
     r = client.get(reverse("pedidos:materiais", args=["ab"]), {"q": "fita"}).text
-    item = r[r.index('<li class="material"') :]
+    # A classe `material-dois-passos` é o que o pedidos.css desenha, sem `:has()` (Chrome 79).
+    item = r[r.index('<li class="material material-dois-passos"') :]
     item = item[: item.index("</li>")]
     dados = item[: item.index('<div class="material-acao"')]
     abrir = dados[dados.index('<button type="button" class="material-abrir"') :]

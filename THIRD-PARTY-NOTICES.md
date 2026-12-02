@@ -81,4 +81,6 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ## htmx
 
 `interface/static/interface/vendor/htmx/htmx-4.0.0.min.js` é o htmx 4.0.0, distribuído sob a
-licença em `interface/static/interface/vendor/htmx/LICENSE`.
+licença em `interface/static/interface/vendor/htmx/LICENSE`. A cópia que as páginas servem,
+`htmx-4.0.0.chrome79.min.js`, é o mesmo código transpilado para o Chrome 79 dos tablets por
+`scripts/htmx_chrome79.sh` (com o esbuild, que não entra no repositório), sob a mesma licença.
