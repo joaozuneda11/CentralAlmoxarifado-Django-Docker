@@ -43,6 +43,10 @@ for (const [antes, depois] of trocas) {
 process.stdout.write(saida);
 ' "$ORIGEM")
 
+# Gera num temporário da mesma pasta e só troca o arquivo servido no fim: uma falha do esbuild ou
+# do download não deixa um bundle cortado.
+TEMPORARIO=$(mktemp "$DESTINO.XXXXXX")
+trap 'rm -f "$TEMPORARIO"' EXIT
 {
   echo "/* htmx 4.0.0 (licença em LICENSE), transpilado para $ALVO por scripts/htmx_chrome79.sh (esbuild $ESBUILD_VERSAO). Não edite: gere de novo. */"
   # O esbuild põe os ajudantes da transpilação no escopo global (nomes curtos como `p` e `E`): a
@@ -50,6 +54,7 @@ process.stdout.write(saida);
   echo "(function(){"
   printf '%s' "$TROCADO" | npx --yes "esbuild@$ESBUILD_VERSAO" --loader=js --target="$ALVO" --minify --log-level=warning
   echo "window.htmx=htmx;})();"
-} > "$DESTINO"
+} > "$TEMPORARIO"
+mv "$TEMPORARIO" "$DESTINO"
 
 echo "Gerado $DESTINO"
