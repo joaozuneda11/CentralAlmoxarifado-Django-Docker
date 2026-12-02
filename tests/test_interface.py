@@ -225,7 +225,9 @@ def test_layout_publico_carrega_assets_no_head():
         assert arquivo in head
     assert 'src="/static/interface/js/shell.js" defer' in head
     assert 'src="/static/interface/js/dropdown.js" defer' in head
-    assert 'src="/static/interface/vendor/htmx/htmx-4.0.0.min.js" defer' in head
+    # A cópia transpilada para o Chrome 79 dos tablets, depois dos polyfills (compat.js).
+    assert 'src="/static/interface/vendor/htmx/htmx-4.0.0.chrome79.min.js" defer' in head
+    assert head.index("interface/js/compat.js") < head.index("htmx-4.0.0.chrome79.min.js")
     assert '"almox-tema"' not in head  # só tema claro
 
 
@@ -296,6 +298,7 @@ def test_barra_do_topo_nao_estica_em_pagina_curta():
 
 def test_htmx_e_licenca_vendorizados():
     assert finders.find("interface/vendor/htmx/htmx-4.0.0.min.js")
+    assert finders.find("interface/vendor/htmx/htmx-4.0.0.chrome79.min.js")
     assert finders.find("interface/vendor/htmx/LICENSE")
 
 
