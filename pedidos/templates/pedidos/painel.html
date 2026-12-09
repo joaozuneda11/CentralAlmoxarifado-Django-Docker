@@ -92,33 +92,16 @@
 
   {# `#pedidos`: os cartões "Atender" e "Imprimir" abrem a página já rolada até aqui, nos filtros e na lista. #}
   <div class="pedidos-bloco" id="pedidos">
-    {# Sem JavaScript, escolher um chip e apertar "Filtrar" filtra. O "Filtrar" é o primeiro (e único) botão de envio e não tem `name`: o Enter na busca ou no material envia sem acrescentar nada. Com JavaScript, o filtros.js (`data-filtros-estado`) mantém os rótulos dos chips e os indicadores em dia depois de cada troca e, na falha, devolve os campos aos da última troca aplicada. #}
-    <form id="filtros-painel" class="filtros-chips-barra" method="get" action="{{ painel_url }}" data-filtros-estado
+    {# Sem JavaScript, escolher a situação ou os campos do painel "Filtros" e apertar "Filtrar" filtra. O "Filtrar" é o primeiro (e único) botão de envio e não tem `name`: o Enter na busca ou no material envia sem acrescentar nada. Com JavaScript, o filtros.js (`data-filtros-estado`) mantém a contagem do botão "Filtros" e os indicadores em dia depois de cada troca e, na falha, devolve os campos aos da última troca aplicada. #}
+    <form id="filtros-painel" class="filtros-linha" method="get" action="{{ painel_url }}" data-filtros-estado
           hx-get="{{ painel_url }}" hx-target="#lista-pedidos" hx-push-url="true" hx-sync="this:replace"
           hx-trigger="change, input delay:400ms, input delay:400ms from:#id_q, submit">
-      <span class="filtros-rotulo" aria-hidden="true">Situação:</span>
-      <fieldset class="chips">
+      <fieldset class="segmentos">
         <legend class="visually-hidden">Situação</legend>
-        {% for radio in filtros.situacao %}<label class="chip" for="{{ radio.id_for_label }}">{{ radio.tag }}<span class="chip-texto">{% include "interface/_icone.html" with nome="check" %}{{ radio.choice_label }}</span></label>{% endfor %}
-      </fieldset>
-      <span class="filtros-divisor" aria-hidden="true"></span>
-      {% include "pedidos/_chip_menu.html" with campo=filtros.origem chip=chips.origem %}
-      {% include "pedidos/_chip_menu.html" with campo=filtros.scpi chip=chips.scpi %}
-      {% include "pedidos/_chip_menu.html" with campo=filtros.recibo chip=chips.recibo %}
-      {% include "pedidos/_chip_menu.html" with campo=filtros.autorizacao chip=chips.autorizacao %}
-      <details class="chip-menu" data-menu>
-        <summary class="chip{% if chips.periodo.ativo %} chip-ativo{% endif %}">{% include "interface/_icone.html" with nome="calendario" %}<span class="chip-menu-rotulo" data-chip-nome="{{ chips.periodo.nome }}" data-chip-periodo>{{ chips.periodo.texto }}</span>{% include "interface/_icone.html" with nome="seta-baixo" %}</summary>
-        <div class="chip-menu-painel painel-flutuante chip-menu-periodo">
-          <div class="campo">
-            <label class="campo-rotulo" for="{{ filtros.de.id_for_label }}">{{ filtros.de.label }}</label>
-            {{ filtros.de }}
-          </div>
-          <div class="campo">
-            <label class="campo-rotulo" for="{{ filtros.ate.id_for_label }}">{{ filtros.ate.label }}</label>
-            {{ filtros.ate }}
-          </div>
+        <div class="segmentos-lista">
+          {% for radio in filtros.situacao %}<label class="segmento" for="{{ radio.id_for_label }}">{{ radio.tag }}<span class="segmento-texto">{% include "interface/_icone.html" with nome="check" %}{{ radio.choice_label }}</span></label>{% endfor %}
         </div>
-      </details>
+      </fieldset>
       {# Material em campo próprio, para combinar com a busca geral (o material e quem recebeu). #}
       <div class="filtros-material">
         <label class="visually-hidden" for="{{ filtros.material.id_for_label }}">{{ filtros.material.label }}</label>
@@ -127,10 +110,23 @@
           {{ filtros.material }}
         </div>
       </div>
-      <div class="filtros-linha-acoes">
-        <button type="submit" class="botao botao-secundario filtros-enviar">Filtrar</button>
-        <a class="botao botao-texto" href="{{ painel_url }}">Limpar filtros</a>
-      </div>
+      {# Os demais filtros num painel só, atrás do botão "Filtros" (menus.js: o Esc e o clique fora o fecham). #}
+      <details class="filtros-menu" data-menu>
+        <summary class="botao botao-secundario filtros-botao{% if filtros_no_painel %} filtros-botao-ativo{% endif %}" aria-label="Filtros{% if filtros_no_painel %} ({{ filtros_no_painel }} ativo{{ filtros_no_painel|pluralize }}){% endif %}">{% include "interface/_icone.html" with nome="filtro" %}Filtros<span class="filtros-contagem" data-filtros-contagem{% if not filtros_no_painel %} hidden{% endif %}>{{ filtros_no_painel }}</span></summary>
+        <div class="filtros-menu-painel painel-flutuante">
+          <p class="filtros-menu-titulo">Filtros</p>
+          <div class="filtros-menu-grade">
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.origem %}
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.scpi %}
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.recibo %}
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.autorizacao %}
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.de %}
+            {% include "pedidos/_filtro_campo.html" with campo=filtros.ate %}
+          </div>
+          <div class="filtros-menu-acoes"><a class="botao botao-texto" href="{{ painel_url }}">Limpar filtros</a></div>
+        </div>
+      </details>
+      <button type="submit" class="botao botao-secundario filtros-enviar">Filtrar</button>
     </form>
 
     <section class="tabela-caixa" id="lista-pedidos" aria-label="Pedidos">{% include "pedidos/_painel_lista.html" %}</section>

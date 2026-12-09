@@ -30,6 +30,9 @@ OPCOES_SITUACAO = [
     ("atendido", "Atendido"),
     ("parcial", "Atendido parcialmente"),
 ]
+# Os rótulos do controle segmentado do painel: curtos, para a situação, o material e o botão
+# "Filtros" caberem numa linha só (o texto inteiro continua nas linhas da lista).
+ROTULOS_CURTOS_SITUACAO = {"aguardando": "Aguardando", "atendido": "Atendido", "parcial": "Parcial"}
 # Filtro à parte da situação (spec 008): "Autorizado" é o estado da autorização, que um pedido
 # atendido também tem; misturá-lo na situação sobreporia "Atendido".
 OPCOES_AUTORIZACAO = [
@@ -86,9 +89,10 @@ class FiltrosPainel(forms.Form):
     situacao = forms.ChoiceField(
         required=False,
         label="Situação do pedido",
-        choices=[("", "Todas")] + OPCOES_SITUACAO,
-        # Chips de rádio (spec 015): o valor vale em todo envio do formulário.
-        widget=forms.RadioSelect(attrs={"class": "chip-entrada"}),
+        choices=[("", "Todas")]
+        + [(valor, ROTULOS_CURTOS_SITUACAO[valor]) for valor, _ in OPCOES_SITUACAO],
+        # Controle segmentado (escolha única): o valor vale em todo envio do formulário.
+        widget=forms.RadioSelect(attrs={"class": "segmento-entrada"}),
     )
     autorizacao = forms.ChoiceField(
         required=False,
@@ -124,41 +128,13 @@ class FiltrosPainel(forms.Form):
         self.is_valid()
         return {k: v for k, v in getattr(self, "cleaned_data", {}).items() if v}
 
-    # Os chips com lista do painel (spec 015): o nome curto e o valor escolhido ("Origem: Limpeza").
-    CHIPS = (
-        ("origem", "Origem"),
-        ("scpi", "SCPI"),
-        ("recibo", "Recibo"),
-        ("autorizacao", "Autorização"),
-    )
-
-    def rotulos_dos_chips(self) -> dict[str, dict]:
-        """O rótulo de cada chip com lista pela URL: o nome sozinho sem valor, ou "nome: valor".
-        O `filtros.js` refaz o mesmo texto depois de cada troca do HTMX (`data-chip-nome`)."""
+    def quantos_no_painel(self) -> int:
+        """Quantos filtros do botão "Filtros" estão aplicados: origem, SCPI, recibo, autorização e o
+        período (que conta um só, com uma data ou as duas). O `filtros.js` refaz a mesma conta
+        depois de cada troca do HTMX (`data-filtros-contagem`)."""
         valores = self.filtros()
-        rotulos = {}
-        for nome, curto in self.CHIPS:
-            escolhido = dict(self.fields[nome].choices).get(valores.get(nome))
-            rotulos[nome] = {
-                "nome": curto,
-                "texto": f"{curto}: {escolhido}" if escolhido else curto,
-                "ativo": bool(escolhido),
-            }
-        de, ate = valores.get("de"), valores.get("ate")
-        if de and ate:
-            periodo = f"{de:%d/%m/%Y} a {ate:%d/%m/%Y}"
-        elif de:
-            periodo = f"a partir de {de:%d/%m/%Y}"
-        elif ate:
-            periodo = f"até {ate:%d/%m/%Y}"
-        else:
-            periodo = ""
-        rotulos["periodo"] = {
-            "nome": "Período",
-            "texto": f"Período: {periodo}" if periodo else "Período",
-            "ativo": bool(periodo),
-        }
-        return rotulos
+        n = sum(1 for nome in ("origem", "scpi", "recibo", "autorizacao") if valores.get(nome))
+        return n + (1 if valores.get("de") or valores.get("ate") else 0)
 
 
 def filtrar_situacao(qs: QuerySet, chave: str) -> QuerySet:

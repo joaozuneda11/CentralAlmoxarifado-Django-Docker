@@ -95,7 +95,7 @@ def painel(request):
                 timezone.localdate(mais_antigo), timezone.localdate()
             )
     contexto["aguardando_autorizacao"] = contar_aguardando_autorizacao()
-    contexto["chips"] = form.rotulos_dos_chips()
+    contexto["filtros_no_painel"] = form.quantos_no_painel()
     # O cartão do lançamento é só de quem opera as automações (spec 012).
     if request.user.has_perm(AUTOMACOES):
         contexto["lancamento_pendentes"] = lotes_pendentes()

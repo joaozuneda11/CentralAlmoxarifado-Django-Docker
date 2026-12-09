@@ -30,7 +30,8 @@ aviso. A página fica assim, de cima para baixo:
 1. Cabeçalho, com a busca `q` em pílula **fora do formulário**, ligada a ele pelo atributo
    `form="filtros-painel"`.
 2. Os indicadores, cada um com os seus formulários próprios.
-3. O formulário de filtros: chips, material, chips com lista, "Filtrar" e "Limpar filtros".
+3. O formulário de filtros, numa linha só: o controle segmentado da situação, o material, o botão
+   "Filtros" (com o "Limpar filtros" dentro do painel dele) e o "Filtrar".
 4. A lista (`#lista-pedidos`) e a saúde do catálogo (`<section id="saude">`).
 
 Como a busca fica fora do `<form>`, o evento `input` dela não sobe até ele. O gatilho passa a ser:
@@ -69,39 +70,43 @@ O formulário continua o `FiltrosPainel`: GET para `pedidos:painel`, com o mesmo
 | Campo | Controle novo |
 |---|---|
 | `q` | busca em pílula no cabeçalho, fora do `<form>`, com `form="filtros-painel"` |
-| `situacao` | chips **de rádio**: `<fieldset class="chips">` com uma `legend` escondida "Situação" e um `<label class="chip">` por opção ("Todas", "Aguardando atendimento", "Atendido parcialmente", "Atendido"), cada um com `<input type="radio" name="situacao" class="chip-entrada">` e o texto. O estado é o `:checked` nativo, visível pelo `check` e pela cor tonal (seletor de irmão `.chip-entrada:checked + .chip-texto`, sem `:has()`); as setas do teclado trocam a opção. O widget do `FiltrosPainel.situacao` vira `RadioSelect`, com os mesmos valores |
-| `material` | campo na linha dos chips |
-| `origem`, `scpi`, `recibo`, `autorizacao` | `chip-menu` com o `select` de hoje dentro (o `dropdown.js` o monta); o rótulo do chip mostra o valor escolhido ("Origem: Limpeza") |
-| `de`, `ate` | `chip-menu` "Período", com os dois campos de data |
+| `situacao` | controle segmentado **de rádio**: `<fieldset class="segmentos">` com uma `legend` escondida "Situação" e um `<label class="segmento">` por opção, com os rótulos curtos de `ROTULOS_CURTOS_SITUACAO` ("Todas", "Aguardando", "Atendido", "Parcial"; o texto inteiro continua nas linhas da lista), cada um com `<input type="radio" name="situacao" class="segmento-entrada">` e o texto. O estado é o `:checked` nativo, visível pelo `check` e pela cor tonal (seletor de irmão, sem `:has()`); as setas do teclado trocam a opção. O widget do `FiltrosPainel.situacao` é `RadioSelect`, com os mesmos valores |
+| `material` | campo na mesma linha |
+| `origem`, `scpi`, `recibo`, `autorizacao`, `de`, `ate` | dentro do painel do botão "Filtros" (`details.filtros-menu[data-menu]`), cada um em `_filtro_campo.html` com o rótulo acima (o `dropdown.js` monta os `select`). O botão mostra quantos estão aplicados (`FiltrosPainel.quantos_no_painel`, o período conta um só; `data-filtros-contagem`, escondida com zero) e tem o nome acessível "Filtros (N ativos)" |
+
+O desenho anterior desta seção (chips sempre à vista, com um chip com lista por filtro, "Origem:
+Limpeza") foi trocado pelo botão "Filtros" para a barra caber numa linha só; o `docs/DESIGN.md`
+descreve os componentes novos.
 
 - **Por que rádio e não botão de envio**: o botão de envio só manda o valor no envio que ele mesmo
   dispara. Ao mudar outro filtro, a situação sumiria. E o Enter num campo de texto envia pelo
-  primeiro botão de envio do formulário, que mandaria o valor desse chip. O rádio guarda o valor em
+  primeiro botão de envio do formulário, que mandaria o valor desse segmento. O rádio guarda o valor em
   todo envio, e o `change` dele já está no gatilho.
 - **O "Filtrar" é o primeiro botão de envio do formulário e não tem `name`**. Assim, o Enter na
-  busca ou no material envia sem acrescentar nada. Sem JavaScript, escolher um chip e apertar
-  "Filtrar" filtra, como hoje com o `select`.
-- "Limpar filtros" continua um link para `pedidos:painel`.
+  busca ou no material envia sem acrescentar nada. Sem JavaScript, o `<details>` do botão "Filtros"
+  abre sozinho, e escolher a situação ou os campos dele e apertar "Filtrar" filtra.
+- "Limpar filtros" continua um link para `pedidos:painel`, dentro do painel do botão "Filtros".
 
 ## Estado dos filtros depois de cada troca do HTMX
 
 Com JavaScript, o HTMX troca só `#lista-pedidos`. O resto da tela não pode afirmar um filtro que não
 está aplicado.
 
-- Os **chips de rádio** mostram o estado certo enquanto a troca dá certo: é o próprio campo que o
+- O **controle segmentado** mostra o estado certo enquanto a troca dá certo: é o próprio campo que o
   formulário envia.
-- Os **rótulos dos chips com lista** ("Origem: Limpeza") e o **`aria-current` dos indicadores** são
+- A **contagem do botão "Filtros"** (e o nome acessível dele) e o **`aria-current` dos indicadores** são
   atualizados pelo `filtros.js` a partir dos valores do próprio formulário, **só depois que a
   resposta troca a `#lista-pedidos`** (evento de troca concluída do HTMX), nunca no `change`. O
   formulário é a fonte do que foi enviado, e não é preciso trocar a barra de filtros pelo servidor
   (o que fecharia o painel aberto e tiraria o foco de quem digita).
 - **Falha da requisição** (erro do servidor ou da rede): a lista antiga fica, então o `filtros.js`
   devolve os campos do formulário aos valores da última troca aplicada (guardados a cada troca
-  concluída e na carga da página), sem disparar um envio novo; rótulos e indicadores continuam os
-  dessa troca, e o aviso de falha do HTMX aparece como hoje.
-- O `filtros.js` deixa de recolher o painel de filtros no painel de pedidos, que fica sempre à
-  vista. O recolhimento, a contagem e os chips de filtro ativo continuam no histórico de Automações,
-  sem mudança.
+  concluída e na carga da página), sem disparar um envio novo; a contagem do botão "Filtros" e os
+  indicadores continuam os dessa troca, e o aviso de falha do HTMX aparece como hoje.
+- No painel de pedidos o `filtros.js` não recolhe nada: o painel do botão "Filtros" é um
+  `details[data-menu]` do `menus.js` (o Esc e o clique fora o fecham; escolher uma opção não). O
+  recolhimento com estado lembrado e os chips de filtro ativo continuam só no histórico de
+  Automações, sem mudança.
 - Sem JavaScript, todo envio recarrega a página, e o servidor desenha o estado inteiro pela URL.
 
 ## Lista (`_painel_lista.html`)
@@ -149,9 +154,9 @@ está aplicado.
   autorização, saída avulsa com "Editar saída").
 - **`?imprimir=1`**: marca o botão só com atendimento e recibo não impresso; o `voltar` sai sem o
   parâmetro; nada é gravado ao abrir.
-- **Chips de rádio**: cada valor de `situacao` devolve o mesmo resultado que o filtro de hoje, também
+- **Controle segmentado**: cada valor de `situacao` devolve o mesmo resultado que o filtro de hoje, também
   sem o cabeçalho `HX-Request`, e o rádio marcado na página inteira é o da URL.
-- **Estado na página inteira**: com `?origem=…`, o rótulo do chip mostra o valor; com
+- **Estado na página inteira**: com `?origem=…` (ou o período), o botão "Filtros" mostra a contagem; com
   `?situacao=aguardando` ou `?recibo=pendente`, o indicador correspondente sai com `aria-current`.
 - **Formulários**: o formulário do "Lançar no SCPI" não fica dentro do de filtros, e a busca tem
   `form="filtros-painel"`.
