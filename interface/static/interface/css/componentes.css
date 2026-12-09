@@ -757,6 +757,9 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
    últimas linhas de uma página com 5 ou mais, para cima (`menu-acoes-acima`), para a rolagem da
    tabela não o cortar. */
 .menu-acoes { position: relative; z-index: 2; display: inline-flex; }
+/* O aberto sobe acima dos ⋮ das outras linhas: com o mesmo z-index, o da linha seguinte vem depois no
+   HTML e seria desenhado por cima da lista. */
+.menu-acoes[open] { z-index: 3; }
 .menu-acoes > summary { list-style: none; color: var(--texto-secundario); }
 .menu-acoes > summary::-webkit-details-marker { display: none; }
 .menu-acoes > summary:hover { background: var(--superficie-alta); color: var(--texto); }
