@@ -25,14 +25,14 @@
   .publico-topo { animation: publico-topo-rolou linear both; animation-timeline: scroll(root); animation-range: 0 8px; }
   @keyframes publico-topo-rolou { to { background: var(--superficie); box-shadow: 0 1px 0 var(--borda); } }
 }
-.publico-topo-interno { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); min-height: 64px; padding-inline: var(--esp-3); }
+.publico-topo-interno { display: flex; align-items: center; justify-content: space-between; gap: var(--esp-2); min-height: 64px; padding-left: var(--esp-3); padding-right: var(--esp-3); }
 .publico-topo .marca { gap: 12px; font-size: 17px; letter-spacing: -0.02em; white-space: nowrap; }
 .publico-topo .marca .icone {
   box-sizing: content-box; width: 20px; height: 20px; padding: 10px; border-radius: 12px;
   background: var(--destaque-superficie); color: var(--destaque-superficie-texto);
 }
-.publico-conteudo, .publico-rodape { width: 100%; max-width: 760px; margin-inline: auto; padding-inline: var(--esp-3); }
-.publico-conteudo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-3); padding-block: 72px var(--esp-8); }
+.publico-conteudo, .publico-rodape { width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; padding-left: var(--esp-3); padding-right: var(--esp-3); }
+.publico-conteudo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--esp-3); padding-top: 72px; padding-bottom: var(--esp-8); }
 /* Conta do solicitante no topo (spec 013): "Entrar", ou "Meus pedidos" e "Sair". */
 .publico-conta { display: flex; align-items: center; gap: var(--esp-1); }
 .publico-conta form { margin: 0; }
@@ -40,8 +40,17 @@
 /* No celular estreito, com a conta aberta, o Sair e a marca ficam só com o ícone (o texto segue para
    o leitor de tela), para "Meus pedidos" caber sem cortar nada nem rolar de lado. */
 @media (max-width: 480px) {
-  .publico-conta-sair > span,
+  /* Em regras separadas: numa lista só, o navegador sem :has descartaria as duas. */
+  .publico-conta-sair > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
+    clip: rect(0 0 0 0); clip-path: inset(50%);
+  }
   .publico-topo-interno:has(.publico-conta-sair) .marca > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
+    clip: rect(0 0 0 0); clip-path: inset(50%);
+  }
+  /* Reserva sem :has (Chrome 79 dos tablets): o base_publico.html marca o topo com o Sair. */
+  html.sem-has .publico-topo-com-sair .marca > span {
     position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap;
     clip: rect(0 0 0 0); clip-path: inset(50%);
   }
@@ -59,11 +68,11 @@
   font-size: 15px; font-weight: 500; transition: background-color var(--transicao);
 }
 .publico-cabecalho .link-voltar:hover { background: var(--destaque-superficie); color: var(--destaque-superficie-texto); text-decoration: none; }
-.publico-rodape { padding-block: var(--esp-3) 40px; color: var(--texto-suave); font-size: 14px; text-align: center; }
+.publico-rodape { padding-top: var(--esp-3); padding-bottom: 40px; color: var(--texto-suave); font-size: 14px; text-align: center; }
 .publico-rodape .link-discreto { font-size: inherit; }
 @media (max-width: 640px) {
-  .publico-topo-interno, .publico-conteudo, .publico-rodape { padding-inline: var(--esp-2); }
-  .publico-conteudo { padding-block: var(--esp-2) var(--esp-6); }
+  .publico-topo-interno, .publico-conteudo, .publico-rodape { padding-left: var(--esp-2); padding-right: var(--esp-2); }
+  .publico-conteudo { padding-top: var(--esp-2); padding-bottom: var(--esp-6); }
 }
 
 /* Página pública larga (formulário de pedido): a busca ao lado do "Seu pedido". */
@@ -117,7 +126,7 @@
   min-height: 72px; padding: 0 var(--esp-4) 0 var(--esp-2); background: var(--fundo);
 }
 .app-topo-nome { flex: none; font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; }
-.app-topo-busca { flex: 1; min-width: 0; max-width: 640px; margin-inline: auto; }
+.app-topo-busca { flex: 1; min-width: 0; max-width: 640px; margin-left: auto; margin-right: auto; }
 .app-topo-usuario { flex: none; display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; color: var(--texto-secundario); }
 .app-topo-dados { display: grid; justify-items: end; line-height: 1.25; max-width: 16rem; }
 .app-topo-dados > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -178,9 +187,9 @@
     clip: rect(0 0 0 0); clip-path: inset(50%);
   }
   .app-lateral-painel { overflow: hidden; padding: 0 0 var(--esp-2); }
-  .app-menu { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; gap: 12px; padding-block: var(--esp-meio); scrollbar-width: thin; }
+  .app-menu { flex: 1 1 auto; min-height: 0; overflow-y: auto; align-content: start; gap: 12px; padding-top: var(--esp-meio); padding-bottom: var(--esp-meio); scrollbar-width: thin; }
   .app-menu-item {
-    flex-direction: column; gap: 4px; width: 80px; margin-inline: auto; padding: 0 0 2px;
+    flex-direction: column; gap: 4px; width: 80px; margin-left: auto; margin-right: auto; padding: 0 0 2px;
     border-radius: var(--raio-controle); font-size: 12px; font-weight: 500; line-height: 1.25; text-align: center;
   }
   .app-menu-item:hover { background: none; }
@@ -197,7 +206,7 @@
   /* O contador fica sobre o canto da pílula do ícone. */
   .app-menu-item > .app-menu-contador { position: absolute; top: -4px; left: calc(50% + 4px); margin: 0; }
   /* No pé, só o Sair: o nome e as iniciais ficam na barra do topo. */
-  .app-conta { grid-template-columns: auto; justify-items: center; gap: var(--esp-1); padding: 12px 0 0; margin-inline: 12px; border-top: 0; }
+  .app-conta { grid-template-columns: auto; justify-items: center; gap: var(--esp-1); padding: 12px 0 0; margin-left: 12px; margin-right: 12px; border-top: 0; }
   .app-conta-avatar, .app-conta-dados { display: none; }
   .app-conta-sair { width: var(--altura-controle); height: var(--altura-controle); min-height: 0; padding: 0; border-radius: 50%; }
 }
@@ -224,7 +233,7 @@
 @media (max-width: 1024px) {
   .app-lateral-topo { padding: 12px var(--esp-2); }
   .app-principal { padding: var(--esp-3) var(--esp-2) var(--esp-6); }
-  .app-topo { padding-inline: var(--esp-2); }
+  .app-topo { padding-left: var(--esp-2); padding-right: var(--esp-2); }
 }
 
 /* Impressão: só o conteúdo, sem casca, sem fundos */
@@ -248,4 +257,16 @@
 .app-menu-separador { display: none; }
 @media (min-width: 1287px) {
   .app-menu-separador { display: block; width: 40px; height: 1px; margin: 0 auto; background: var(--borda); }
+}
+
+/* Reserva do gap em flex (Chrome 79 dos tablets): o gap em flex e o `revert` chegaram juntos no
+   Chrome 84, e os navegadores atuais nunca entram neste bloco. Margens entre os irmãos, no lugar do gap. */
+@supports not (color: revert) {
+  .marca > .icone + span { margin-left: 10px; }
+  .publico-topo .marca > .icone + span { margin-left: 12px; }
+  /* O ícone vem antes do texto solto ("Trocar tipo de material"). */
+  .link-voltar > .icone:first-child { margin-right: 6px; }
+  .publico-cabecalho .link-voltar > .icone:first-child { margin-right: 8px; }
+  .publico-topo-interno > * + * { margin-left: var(--esp-2); }
+  .publico-conta > * + * { margin-left: var(--esp-1); }
 }

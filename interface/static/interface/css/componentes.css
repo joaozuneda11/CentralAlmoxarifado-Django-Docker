@@ -92,6 +92,9 @@ select.campo-entrada { padding-right: 36px; }
 .campo-flutuante .campo-dica, .campo-flutuante .campo-erro { margin: 0; padding: 4px 16px 0; font-size: 13px; line-height: 1.4; }
 /* O erro que já traz o ícone no HTML (`pedidos/_erro_campo.html`) não ganha o segundo. */
 .campo-erro:has(> .icone)::before { content: none; }
+/* Reserva sem :has (Chrome 79 dos tablets): os erros com o ícone no HTML são os do formulário de
+   pedido (`_erro_campo.html`) e os da folha; ali o ::before sai, como acima. */
+html.sem-has .formulario-pedido .campo-erro::before, html.sem-has .campo-erro.folha-erro::before { content: none; }
 @media (prefers-reduced-motion: reduce) { .campo-flutuante > .campo-rotulo { transition: none; } }
 .campo-check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .campo-check input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--destaque); }
@@ -135,7 +138,7 @@ select.campo-entrada { padding-right: 36px; }
 .campo-check-caixa > span { line-height: 1.25; }
 .campo-check-caixa .campo-dica { display: block; font-size: 11px; line-height: 1.25; }
 /* Uma linha só; ao focar, abre para escrever com folga. */
-textarea.campo-linha { min-height: var(--altura-controle); height: var(--altura-controle); padding-block: 9px; resize: none; line-height: 1.4; overflow: hidden; transition: height 0.2s ease, border-color var(--transicao), box-shadow var(--transicao); }
+textarea.campo-linha { min-height: var(--altura-controle); height: var(--altura-controle); padding-top: 9px; padding-bottom: 9px; resize: none; line-height: 1.4; overflow: hidden; transition: height 0.2s ease, border-color var(--transicao), box-shadow var(--transicao); }
 textarea.campo-linha:focus { height: 84px; }
 @media (prefers-reduced-motion: reduce) { textarea.campo-linha { transition: none; } }
 /* Botão suave: ação secundária tonal, em pílula, 8px mais baixo que o controle; o ::after dá à área
@@ -157,6 +160,8 @@ textarea.campo-linha:focus { height: 84px; }
 /* Atalho dentro do campo (ex.: "Usar <solicitante>"), à esquerda da seta do dropdown. */
 .com-acao { position: relative; }
 .com-acao:has(.acao-campo:not([hidden])) .campo-entrada { padding-right: calc(min(170px, 40%) + 46px); }
+/* Reserva sem :has (Chrome 79 dos tablets): o pedidos.js marca `com-acao-limpar` com o botão à vista. */
+html.sem-has .com-acao.com-acao-limpar .campo-entrada { padding-right: calc(min(170px, 40%) + 46px); }
 .acao-campo[hidden] { display: none; }
 .acao-campo { position: absolute; right: 40px; top: 50%; transform: translateY(-50%); z-index: 1; max-width: min(170px, 40%); }
 .acao-campo:active { transform: translateY(-50%) scale(0.97); }
@@ -216,7 +221,7 @@ textarea.campo-linha:focus { height: 84px; }
   padding: 14px var(--esp-2); border-bottom: 1px solid var(--borda); cursor: pointer;
 }
 .dropdown-opcao:last-child { border-bottom: 0; }
-.dropdown-texto { min-width: 0; overflow-wrap: anywhere; }
+.dropdown-texto { min-width: 0; word-break: break-word; overflow-wrap: anywhere; }
 .dropdown-check { display: inline-flex; flex: none; color: currentColor; visibility: hidden; }
 .dropdown-opcao[data-ativa] { background: var(--superficie-alta); }
 .dropdown-opcao[aria-selected="true"] { background: var(--secundario-superficie); color: var(--secundario-superficie-texto); font-weight: 500; }
@@ -244,7 +249,11 @@ textarea.campo-linha:focus { height: 84px; }
 .dropdown-opcao[aria-expanded="true"] > .dropdown-alternar { background: var(--superficie); border-color: var(--texto-suave); }
 .dropdown-opcao[aria-expanded="true"] > .dropdown-alternar .icone { transform: rotate(180deg); }
 .dropdown-arvore .dropdown-filho { padding-left: 26px; border-bottom-color: transparent; }
-.dropdown-arvore .dropdown-filho:has(+ :not(.dropdown-filho)), .dropdown-arvore .dropdown-filho:last-child { border-bottom-color: var(--borda); }
+.dropdown-arvore .dropdown-filho:has(+ :not(.dropdown-filho)) { border-bottom-color: var(--borda); }
+/* Fora da lista do :has acima, que a descartaria inteira no navegador sem :has. */
+.dropdown-arvore .dropdown-filho:last-child { border-bottom-color: var(--borda); }
+/* Reserva sem :has (Chrome 79 dos tablets): o fio do fim da pasta vai no alto da pasta seguinte. */
+html.sem-has .dropdown-arvore .dropdown-filho + :not(.dropdown-filho) { box-shadow: inset 0 1px 0 var(--borda); }
 
 /* Cartões */
 /* Cartão de contorno do M3: branco, com a borda decorativa e sem sombra; o sutil é tonal, sem borda. */
@@ -281,7 +290,7 @@ textarea.campo-linha:focus { height: 84px; }
    do cartão) tira a primeira aba da curva do canto. overflow-y: hidden: sem ele, a rolagem lateral
    do celular também rolaria na vertical. */
 .js .abas-lista {
-  position: relative; z-index: 1; display: flex; gap: 2px; margin-bottom: -1px; padding-inline: var(--esp-2);
+  position: relative; z-index: 1; display: flex; gap: 2px; margin-bottom: -1px; padding-left: var(--esp-2); padding-right: var(--esp-2);
   overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
 }
 .js .abas-lista::-webkit-scrollbar { display: none; }
@@ -343,6 +352,8 @@ textarea.campo-linha:focus { height: 84px; }
 .selo-info::before { content: ""; -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 16v-4'/%3E%3Cpath d='M12 8h.01'/%3E%3C/svg%3E"); }
 .selo-neutro { background: var(--neutro-superficie); color: var(--neutro-texto); }
 .selo:has(svg)::before { display: none; }
+/* Reserva sem :has (Chrome 79 dos tablets): os selos que trazem o svg no HTML. */
+html.sem-has .material-no-pedido::before, html.sem-has .aba-selo::before { display: none; }
 
 /* Avisos */
 .aviso {
@@ -425,6 +436,10 @@ tr.destaque-piscada > td { animation: piscar-linha 1.3s ease-in-out; }
   border: 0; border-radius: var(--raio-bloco); box-shadow: var(--sombra-elevada);
 }
 .dialogo-confirmacao::backdrop { background: color-mix(in srgb, var(--texto) 40%, transparent); }
+/* Reserva sem color-mix (Chrome 79 dos tablets): o --texto (#1a1c21) a 40%. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .dialogo-confirmacao::backdrop { background: rgba(26, 28, 33, 0.4); }
+}
 .js .dialogo-confirmacao:not(:modal) { display: none; }
 html:not(.js) .dialogo-confirmacao {
   position: static; width: auto; margin: 0; box-shadow: none; background: var(--aviso-superficie); color: var(--aviso-texto);
@@ -544,7 +559,7 @@ html:not(.js) .filtros-alternar { display: none; }
 .material-dados { display: grid; gap: 2px; flex: 1 1 15rem; min-width: 0; }
 .material-dados strong { font-weight: 500; }
 .material-titulo { display: flex; align-items: center; gap: var(--esp-1); min-width: 0; }
-.material-titulo strong { min-width: 0; overflow-wrap: anywhere; }
+.material-titulo strong { min-width: 0; word-break: break-word; overflow-wrap: anywhere; }
 /* Linha de baixo do material (código, unidade e classe). O "no pedido" vai no botão: "Alterar (N)". */
 .material-info { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-meio) var(--esp-1); min-width: 0; }
 .material-acao { display: flex; align-items: center; gap: var(--esp-1); }
@@ -565,7 +580,7 @@ html:not(.js) .filtros-alternar { display: none; }
 /* Anel interno: o overflow da .quantidade cortaria o anel de fora do :focus-visible comum. */
 .quantidade .botao-icone:focus-visible { box-shadow: inset 0 0 0 2px var(--destaque); }
 .quantidade-campo {
-  width: 64px; min-height: var(--altura-controle); border: 0; border-inline: 1px solid var(--borda); text-align: center; background: none;
+  width: 64px; min-height: var(--altura-controle); border: 0; border-left: 1px solid var(--borda); border-right: 1px solid var(--borda); text-align: center; background: none;
   font-family: var(--fonte-titulo); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--texto);
 }
 .quantidade-campo:focus { outline: none; box-shadow: inset 0 0 0 2px var(--destaque); }
@@ -605,15 +620,26 @@ html:not(.js) .filtros-alternar { display: none; }
 /* Com o teclado aberto (campo de texto em foco), a barra sai: fixa no rodapé, ela subiria junto com o
    teclado e comeria a tela; volta ao sair do campo. */
 .js[data-gaveta] body:has(textarea:focus, select:focus, input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"]):focus) .carrinho-barra { display: none; }
+/* Reserva sem :has (Chrome 79 dos tablets): o pedidos.js marca `teclado-aberto` com um campo em foco. */
+html.sem-has.teclado-aberto.js[data-gaveta] .carrinho-barra { display: none; }
 .js[data-gaveta] body:has([data-carrinho]) { padding-bottom: 88px; }
+/* Reserva sem :has (Chrome 79 dos tablets): o formulário de pedido é a página larga com o carrinho. */
+.sem-has.js[data-gaveta] body.pagina-larga { padding-bottom: 88px; }
 .js[data-gaveta] .carrinho-gaveta:not([open]) { display: none; }
 .js[data-gaveta] .carrinho-gaveta[open] {
-  position: fixed; inset: auto 0 0 0; width: 100%; max-height: 85vh; overflow-y: auto;
+  position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: 100%; max-height: 85vh; overflow-y: auto;
   padding: var(--esp-3) var(--esp-2) calc(var(--esp-3) + env(safe-area-inset-bottom));
   background: var(--fundo); border: 0; border-radius: var(--raio-cartao) var(--raio-cartao) 0 0;
   box-shadow: var(--sombra-elevada);
 }
+/* Chrome 79 dos tablets: o `height: fit-content` do <dialog> (estilo do navegador) vira a altura
+   máxima numa gaveta em grade; `auto` dá a altura do conteúdo, como nos navegadores atuais. */
+.sem-has.js[data-gaveta] .carrinho-gaveta[open] { height: auto; }
 .js[data-gaveta] .carrinho-gaveta::backdrop { background: color-mix(in srgb, var(--texto) 40%, transparent); }
+/* Reserva sem color-mix (Chrome 79 dos tablets): o --texto (#1a1c21) a 40%. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .js[data-gaveta] .carrinho-gaveta::backdrop { background: rgba(26, 28, 33, 0.4); }
+}
 .js[data-gaveta] .carrinho-so-gaveta { display: inline-flex; }
 .js[data-gaveta] .carrinho-so-gaveta.botao-bloco { width: 100%; }
 
@@ -636,7 +662,7 @@ html:not(.js) .filtros-alternar { display: none; }
 /* Dados (rótulo e valor) */
 .dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--esp-2) var(--esp-3); }
 .dados dt { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texto-secundario); }
-.dados dd { overflow-wrap: anywhere; }
+.dados dd { word-break: break-word; overflow-wrap: anywhere; }
 
 /* Ações de formulário */
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2); }
@@ -668,7 +694,7 @@ html:not(.js) .filtros-alternar { display: none; }
   background: var(--secundario-superficie); color: var(--secundario-superficie-texto); box-shadow: inset 0 0 0 2px var(--destaque);
 }
 .indicador:has(> .indicador-link[aria-current="true"]) :is(.indicador-rotulo, .indicador-nota, .indicador-dica) { color: var(--secundario-superficie-texto); }
-.indicador-link { position: absolute; inset: 0; z-index: 0; border-radius: inherit; }
+.indicador-link { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; border-radius: inherit; }
 .indicador-link:focus-visible { border-radius: inherit; }
 .indicador-rotulo { margin: 0; font-size: 13px; font-weight: 500; line-height: 1.4; color: var(--texto-secundario); }
 .indicador-link[aria-current="true"] ~ .indicador-rotulo::after { content: " · filtro aplicado"; font-weight: 400; }
@@ -683,7 +709,7 @@ html:not(.js) .filtros-alternar { display: none; }
 /* Alerta (para conferir, erros do catálogo): vermelho forte com o ícone. Quando é link, fica acima
    do link do cartão, sublinhado ao passar o cursor, com área de toque folgada. */
 .indicador-nota-alerta { color: var(--erro-forte); font-weight: 500; }
-a.indicador-nota { position: relative; z-index: 1; padding-block: 4px; text-decoration: none; }
+a.indicador-nota { position: relative; z-index: 1; padding-top: 4px; padding-bottom: 4px; text-decoration: none; }
 a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; text-underline-offset: 2px; }
 .indicador-acao { position: relative; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-1); margin-top: auto; padding-top: 12px; }
 /* Botões pequenos (32px de desenho) com a área de toque de 44px. */
@@ -720,7 +746,7 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
   color: var(--texto-secundario); font-size: 13.5px; font-weight: 500; line-height: 1.2; text-decoration: none;
   transition: background-color var(--transicao), color var(--transicao), border-color var(--transicao);
 }
-.chip-link::after { content: ""; position: absolute; inset: -6px 0; }
+.chip-link::after { content: ""; position: absolute; top: -6px; right: 0; bottom: -6px; left: 0; }
 .chip-link .icone { display: none; flex: none; width: 16px; height: 16px; }
 .chip-link:hover { background: var(--superficie); }
 .chip-link:not([aria-current]):hover { color: var(--texto); }
@@ -807,7 +833,7 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
 .filtros-linha { position: relative; display: flex; align-items: center; gap: var(--esp-1) 12px; }
 .filtros-linha .segmentos { flex: none; }
 .filtros-material { flex: 1 1 0; min-width: 80px; }
-.filtros-material .campo-entrada { height: var(--altura-controle); min-height: 0; padding-block: 0; border-radius: var(--raio-controle); }
+.filtros-material .campo-entrada { height: var(--altura-controle); min-height: 0; padding-top: 0; padding-bottom: 0; border-radius: var(--raio-controle); }
 .filtros-material .campo-entrada::placeholder { color: var(--texto-secundario); }
 .filtros-material .icone { left: 12px; width: 16px; height: 16px; color: var(--texto-secundario); }
 .filtros-material .campo-busca .campo-entrada { padding-left: 36px; }
@@ -849,3 +875,34 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
 .campo-busca-pilula .campo-entrada:focus { background: var(--fundo); box-shadow: var(--sombra-cartao), inset 0 0 0 1px var(--borda); }
 .campo-busca-pilula .campo-entrada:focus-visible { box-shadow: var(--sombra-cartao), inset 0 0 0 2px var(--destaque); }
 .campo-busca-pilula .icone { left: 20px; width: 20px; height: 20px; color: var(--texto-secundario); }
+
+/* Reserva do gap em flex (Chrome 79 dos tablets): o gap em flex e o `revert` chegaram juntos no
+   Chrome 84, e os navegadores atuais nunca entram neste bloco. As margens ficam entre os irmãos,
+   no lugar do gap; nas linhas que quebram, à direita e embaixo de cada filho (o último sem a da
+   direita), com a de baixo descontada no contêiner. */
+@supports not (color: revert) {
+  /* Botão com ícone e texto: nos templates o ícone vem sempre primeiro (texto solto ou <span>). */
+  .botao:not(.botao-icone) > .icone:first-child { margin-right: var(--esp-1); }
+  .botao:not(.botao-icone) > * + .icone { margin-left: var(--esp-1); }
+  .botao.botao-suave:not(.botao-icone) > .icone:first-child { margin-right: 6px; }
+  .botao-suave:not(.botao) > .icone + span { margin-left: 6px; }
+  /* Ações: em linha ou empilhadas no celular (botões de largura toda). O `html body` vence o
+     `margin: 0` dos formulários dentro delas (ex.: `.sucesso-acoes form`). */
+  html body .acoes { margin-bottom: calc(-1 * var(--esp-2)); }
+  html body .acoes > * { margin-right: var(--esp-2); margin-bottom: var(--esp-2); }
+  html body .acoes > :last-child { margin-right: 0; }
+  .campo-erro::before, .campo-erro > .icone { margin-right: 6px; }
+  .selo::before { margin-right: 6px; }
+  .selo > * + * { margin-left: 6px; }
+  .aviso > * + * { margin-left: var(--esp-1); }
+  .material-info { margin-bottom: calc(-1 * var(--esp-meio)); }
+  .material-info > * { margin-right: var(--esp-1); margin-bottom: var(--esp-meio); }
+  .material-info > :last-child { margin-right: 0; }
+  .carrinho-barra-resumo:not(.carrinho-barra-contagem) > * + * { margin-left: var(--esp-1); }
+  .carrinho-titulo > span + span { margin-left: var(--esp-1); }
+  .ritmo-publico .carrinho-titulo > span + span { margin-left: 10px; }
+  body:not(.ritmo-publico) .carrinho-titulo > .icone + span { margin-left: var(--esp-1); }
+  .dropdown-gatilho > * + * { margin-left: var(--esp-1); }
+  .dropdown-opcao > * + * { margin-left: var(--esp-2); }
+  .dropdown-arvore .dropdown-opcao > * + * { margin-left: var(--esp-1); }
+}
