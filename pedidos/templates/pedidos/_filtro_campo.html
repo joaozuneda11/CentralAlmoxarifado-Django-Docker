@@ -1,0 +1,5 @@
+{% comment %}Um campo do painel "Filtros" do painel de pedidos: o rótulo e o campo do FiltrosPainel. Recebe `campo` (o BoundField).{% endcomment %}
+<div class="campo">
+  <label class="campo-rotulo" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+  {{ campo }}
+</div>

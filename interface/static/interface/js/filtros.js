@@ -11,11 +11,11 @@
  * O `form[data-filtros-auto]` (catálogo: Formulários e Curva ABC) é mais simples: sem painel, só
  * envia o formulário quando um campo muda.
  *
- * O `form[data-filtros-estado]` (painel de pedidos, spec 015) fica sempre à vista, em chips. O HTMX
- * troca só a lista, então o resto da tela é mantido daqui: depois de cada troca concluída, os
- * rótulos dos chips com lista ("Origem: Limpeza") e o `aria-current` dos indicadores passam a
- * mostrar o que foi enviado, e esses valores viram a última troca aplicada; na falha da requisição,
- * os campos voltam a ela, sem envio novo (contracts/painel.md).
+ * O `form[data-filtros-estado]` (painel de pedidos, spec 015) fica sempre à vista, numa linha só
+ * (situação, material e o botão "Filtros"). O HTMX troca só a lista, então o resto da tela é
+ * mantido daqui: depois de cada troca concluída, a contagem do botão "Filtros" e o `aria-current`
+ * dos indicadores passam a mostrar o que foi enviado, e esses valores viram a última troca
+ * aplicada; na falha da requisição, os campos voltam a ela, sem envio novo (contracts/painel.md).
  *
  * Os eventos são delegados no `document`: ao restaurar o histórico, o HTMX troca o <body> e os
  * elementos são outros.
@@ -229,29 +229,25 @@
     return mapa;
   }
 
-  function periodo(de, ate) {
-    if (de && ate) return data(de) + " a " + data(ate);
-    if (de) return "a partir de " + data(de);
-    if (ate) return "até " + data(ate);
-    return "";
-  }
-
-  // O mesmo texto de `FiltrosPainel.rotulos_dos_chips`: o nome sozinho, ou "nome: valor".
+  // A mesma conta de `FiltrosPainel.quantos_no_painel`: os filtros do botão "Filtros" aplicados (os
+  // `select` do painel e o período, que conta um só).
   function mostrar(form, mapa) {
-    form.querySelectorAll("[data-chip-nome]").forEach(function (rotulo) {
-      var nome = rotulo.getAttribute("data-chip-nome");
-      var texto = "";
-      if (rotulo.hasAttribute("data-chip-periodo")) {
-        texto = periodo(mapa.de, mapa.ate);
-      } else {
-        var select = rotulo.closest("details").querySelector("select");
-        var opcao = select && mapa[select.name] && select.querySelector('option[value="' + CSS.escape(mapa[select.name]) + '"]');
-        texto = opcao ? opcao.textContent.trim() : "";
+    var contagem = form.querySelector("[data-filtros-contagem]");
+    if (contagem) {
+      var n = 0;
+      form.querySelectorAll(".filtros-menu-painel select").forEach(function (select) {
+        if (mapa[select.name]) n += 1;
+      });
+      if (mapa.de || mapa.ate) n += 1;
+      contagem.textContent = String(n);
+      contagem.hidden = n === 0;
+      var botao = contagem.closest("summary");
+      if (botao) {
+        botao.classList.toggle("filtros-botao-ativo", n > 0);
+        // O mesmo nome acessível do servidor: o número sozinho não diz que são filtros aplicados.
+        botao.setAttribute("aria-label", "Filtros" + (n ? " (" + n + (n > 1 ? " ativos)" : " ativo)") : ""));
       }
-      rotulo.textContent = texto ? nome + ": " + texto : nome;
-      var resumo = rotulo.closest("summary");
-      if (resumo) resumo.classList.toggle("chip-ativo", Boolean(texto));
-    });
+    }
     document.querySelectorAll(".indicador-link[data-indicador-campo]").forEach(function (link) {
       var atual = (mapa[link.getAttribute("data-indicador-campo")] || "") === link.getAttribute("data-indicador-valor");
       if (atual) link.setAttribute("aria-current", "true");

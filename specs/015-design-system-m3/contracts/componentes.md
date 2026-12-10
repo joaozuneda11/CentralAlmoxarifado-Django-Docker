@@ -21,11 +21,14 @@ testes que a usam. O `docs/DESIGN.md` da entrega 1 é a versão normativa desta 
 
 ## O que entra
 
+Os chips de rádio e os chips com lista que o painel teve na entrega 2 foram trocados pelo controle
+segmentado e pelo botão "Filtros" (ver `contracts/painel.md` e o `docs/DESIGN.md`).
+
 | Componente | Classes | Onde | Markup (resumo) |
 |---|---|---|---|
 | Indicadores | `indicadores` (grade), `indicador`, `indicador-critico`, `indicador-rotulo`, `indicador-numero`, `indicador-nota`, `indicador-nota-alerta`, `indicador-acao` | painel (2) | `<section class="indicadores" aria-label="Resumo">` com um `div.indicador` por cartão; o link do filtro cobre o cartão (`indicador-link`, `aria-current="true"` quando o filtro está ativo), e as ações ficam acima dele (`position: relative`) |
-| Chips de rádio | `chips` (o `fieldset`), `chip` (o `label`), `chip-entrada` (o rádio, escondido do desenho e focável), `chip-texto` | painel (2) | `<fieldset class="chips"><legend class="visually-hidden">Situação</legend><label class="chip"><input type="radio" class="chip-entrada" name="situacao" value="parcial"><span class="chip-texto">check + Atendido parcialmente</span></label>…</fieldset>`; o `check` só aparece em `.chip-entrada:checked + .chip-texto`; altura do desenho de 32px, área de toque de 44px |
-| Chip com lista | `chip-menu`, `chip-menu-painel` | painel (2) | `<details class="chip-menu" data-menu><summary class="chip">Origem …</summary><div class="chip-menu-painel painel-flutuante">{{ filtros.origem }}</div></details>` |
+| Controle segmentado | `segmentos` (o `fieldset`), `segmentos-lista`, `segmento` (o `label`), `segmento-entrada` (o rádio, escondido do desenho e focável), `segmento-texto` | painel (2) | `<fieldset class="segmentos"><legend class="visually-hidden">Situação</legend><div class="segmentos-lista"><label class="segmento"><input type="radio" class="segmento-entrada" name="situacao" value="parcial"><span class="segmento-texto">check + Parcial</span></label>…</div></fieldset>`; o `check` só aparece no segmento marcado |
+| Botão "Filtros" | `filtros-menu`, `filtros-botao`, `filtros-botao-ativo`, `filtros-contagem`, `filtros-menu-painel`, `filtros-menu-grade`, `filtros-menu-acoes` | painel (2) | `<details class="filtros-menu" data-menu><summary class="botao botao-secundario filtros-botao" aria-label="Filtros (2 ativos)">filtro + Filtros <span class="filtros-contagem" data-filtros-contagem>2</span></summary><div class="filtros-menu-painel painel-flutuante">…campos…</div></details>` |
 | Menu de ações | `menu-acoes`, `menu-acoes-acima` (nas duas últimas linhas), `menu-acoes-lista` | lista do painel (2) | `<details class="menu-acoes" data-menu><summary class="botao botao-icone" aria-label="Ações do pedido P-000123">kebab</summary><ul class="menu-acoes-lista">…links…</ul></details>` |
 | Botão flutuante | `fab` | painel (2) | `<a class="fab nao-imprimir" href="{% url 'pedidos:avulsa' %}">mais + "Saída avulsa"</a>`; no celular sobe acima da área segura; a página ganha recheio embaixo para nada ficar coberto |
 | Contador do menu | `app-menu-contador` | casca (2) | `<span class="app-menu-contador"><span aria-hidden="true">2</span><span class="visually-hidden">, 2 para atender</span></span>` depois do ícone, dentro do `app-menu-item` |

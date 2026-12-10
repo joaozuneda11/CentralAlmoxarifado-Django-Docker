@@ -271,15 +271,15 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   do painel. O `filtros.js` recolhe o painel de
   um `form[data-filtros]` (filtros do histórico de Automações): botão com a contagem, estado lembrado no
   `localStorage` e, fechado, um chip por filtro ativo; sem JavaScript o painel fica aberto. No
-  `form[data-filtros-estado]` (o painel de pedidos, sempre à vista, em chips) ele só mantém a tela em
-  dia: depois de cada troca concluída da lista, refaz os rótulos dos chips com lista
-  (`data-chip-nome`, "Origem: Limpeza") e o `aria-current` dos indicadores pelo que foi enviado, e
-  guarda isso como a última troca aplicada; na falha da requisição (não no cancelamento pelo
+  `form[data-filtros-estado]` (o painel de pedidos, numa linha só: situação, material e o botão
+  "Filtros") ele só mantém a tela em dia: depois de cada troca concluída da lista, refaz a contagem
+  do botão "Filtros" (`data-filtros-contagem`, com o `aria-label` "Filtros (N ativos)") e o
+  `aria-current` dos indicadores pelo que foi enviado, e guarda isso como a última troca aplicada; na falha da requisição (não no cancelamento pelo
   `hx-sync="this:replace"`), devolve a ela os campos que ainda estão como foram enviados, sem envio
   novo (o `select` só redesenha o gatilho, pelo evento `dropdown:atualizar` do `dropdown.js`). O
-  `menus.js` atende todo `details[data-menu]` (o ⋮ das linhas e os chips com lista): abrir um fecha
-  os outros, o Esc fecha e devolve o foco ao `summary`, o clique fora fecha, e escolher num `select`
-  de um chip o fecha; sem JavaScript o `<details>` abre e fecha sozinho. Dois layouts: `base_publico.html` (sem login,
+  `menus.js` atende todo `details[data-menu]` (o ⋮ das linhas e o painel do botão "Filtros"): abrir
+  um fecha os outros, o Esc fecha e devolve o foco ao `summary` e o clique fora fecha (escolher uma
+  opção não fecha: o painel tem vários campos); sem JavaScript o `<details>` abre e fecha sozinho. Dois layouts: `base_publico.html` (sem login,
   pensado para o celular) e `base_almoxarifado.html` (barra lateral), os dois com o bloco `voltar`
   (`link-voltar`, acima do rótulo; no almoxarifado, "Voltar ao painel" por padrão, vazio no painel). Cada subprojeto
   acrescenta seus destinos (com ícone) a `ITENS_MENU` em `interface/navegacao.py`; o menu só
@@ -403,9 +403,11 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   "+N aguardando autorização"; Recibos; Lançamento no SCPI, só com `operar_automacoes`, com o
   formulário do "Lançar no SCPI" e levando à aba do lançamento, não a um filtro; Catálogo, erros mais
   avisos, levando a `#saude`), numa seção que nunca fica dentro do formulário de filtros; o
-  formulário com a situação em chips de rádio (`RadioSelect`: o valor vale em todo envio), o
-  material, os chips com lista de Origem, SCPI, Recibo, Autorização e Período
-  (`FiltrosPainel.rotulos_dos_chips`) e o "Filtrar" como primeiro botão de envio, sem `name`; a
+  formulário numa linha só, com a situação num controle segmentado (`RadioSelect` com os rótulos
+  curtos de `ROTULOS_CURTOS_SITUACAO`: o valor vale em todo envio), o material e o botão "Filtros",
+  um `details[data-menu]` com Origem, SCPI, Recibo, Autorização, o período e o "Limpar filtros"
+  (`_filtro_campo.html`; a contagem é `FiltrosPainel.quantos_no_painel`, o período conta um só), e o
+  "Filtrar" como primeiro botão de envio, sem `name`; a
   lista com Situação (e "Recibo não impresso") e SCPI em colunas separadas e o ⋮ de cada linha (Abrir
   pedido; com atendimento, Imprimir recibo; e Editar atendimento ou Editar saída quando
   `regras.edicao_permitida` deixa, pelas linhas já pré-carregadas); e a saída avulsa no botão

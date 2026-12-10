@@ -34,13 +34,15 @@ def tres():
 
 def test_situacao_e_um_grupo_de_radios_com_legenda(client, usuario_logado):
     form = _formulario(client.get(PAINEL).text)
-    grupo = form[form.index('<fieldset class="chips"') : form.index("</fieldset>")]
+    grupo = form[form.index('<fieldset class="segmentos"') : form.index("</fieldset>")]
     assert '<legend class="visually-hidden">Situação</legend>' in grupo
     valores = re.findall(r'<input type="radio" name="situacao" value="([^"]*)"', grupo)
     assert valores == [""] + [valor for valor, _ in OPCOES_SITUACAO]
-    assert grupo.count('class="chip-entrada"') == len(valores)
-    assert grupo.count('class="chip-texto"') == len(valores)
-    assert "Todas" in grupo
+    assert grupo.count('class="segmento-entrada"') == len(valores)
+    assert grupo.count('class="segmento-texto"') == len(valores)
+    # Rótulos curtos, para a situação, o material e o botão "Filtros" caberem numa linha só.
+    rotulos = re.findall(r"</svg>([^<]+)</span>", grupo)
+    assert rotulos == ["Todas", "Aguardando", "Atendido", "Parcial"]
 
 
 @pytest.mark.parametrize("valor", ["", *[v for v, _ in OPCOES_SITUACAO]])
@@ -61,19 +63,43 @@ def test_cada_situacao_devolve_o_mesmo_de_hoje(client, usuario_logado, tres, val
     assert _numeros(html) == esperado
 
 
-def test_o_rotulo_do_chip_com_lista_mostra_o_valor(client, usuario_logado):
-    form = _formulario(client.get(PAINEL, {"origem": "AB"}).text)
-    assert re.search(r'<span class="chip-menu-rotulo"[^>]*>Origem: Materiais AB</span>', form)
-    sem = _formulario(client.get(PAINEL).text)
-    assert re.search(r'<span class="chip-menu-rotulo"[^>]*>Origem</span>', sem)
+@pytest.mark.parametrize(
+    ("parametros", "contagem"),
+    [
+        ({}, 0),
+        ({"origem": "AB"}, 1),
+        ({"origem": "AB", "scpi": "lancado", "recibo": "pendente", "autorizacao": "aguardando"}, 4),
+        ({"de": "2026-01-01"}, 1),
+        ({"de": "2026-01-01", "ate": "2026-02-01"}, 1),
+        ({"origem": "AB", "de": "2026-01-01", "ate": "2026-02-01"}, 2),
+        # A situação e o material não entram na contagem: estão fora do painel do botão.
+        ({"situacao": "aguardando", "material": "luva"}, 0),
+    ],
+)
+def test_o_botao_filtros_conta_os_filtros_do_painel(client, usuario_logado, parametros, contagem):
+    form = _formulario(client.get(PAINEL, parametros).text)
+    achado = re.search(
+        r'<span class="filtros-contagem" data-filtros-contagem( hidden)?>(\d+)</span>', form
+    )
+    assert achado and int(achado.group(2)) == contagem
+    assert bool(achado.group(1)) == (contagem == 0)
+    assert ("filtros-botao-ativo" in form) == (contagem > 0)
+    # O número sozinho não diz que são filtros aplicados: o nome acessível diz (como no histórico).
+    esperado = {0: "Filtros", 1: "Filtros (1 ativo)"}.get(contagem, f"Filtros ({contagem} ativos)")
+    assert f'aria-label="{esperado}"' in form
 
 
-def test_os_chips_com_lista_levam_os_campos_de_hoje(client, usuario_logado):
+def test_o_painel_do_botao_filtros_leva_os_campos_de_hoje(client, usuario_logado):
     form = _formulario(client.get(PAINEL).text)
     for nome in ("origem", "scpi", "recibo", "autorizacao", "de", "ate"):
         assert f'name="{nome}"' in form, nome
-    assert form.count('<details class="chip-menu" data-menu>') == 5
-    assert "Período" in form
+    assert form.count('<details class="filtros-menu" data-menu>') == 1
+    painel = form[form.index('<details class="filtros-menu"') : form.index("</details>")]
+    for nome in ("origem", "scpi", "recibo", "autorizacao", "de", "ate"):
+        assert f'name="{nome}"' in painel, nome
+    # O material fica fora do painel, na própria barra.
+    assert 'name="material"' not in painel and 'name="material"' in form
+    assert "Limpar filtros" in painel
 
 
 @pytest.mark.parametrize(

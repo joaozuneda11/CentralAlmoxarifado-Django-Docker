@@ -115,7 +115,7 @@ html.sem-has .formulario-pedido .campo-erro::before, html.sem-has .campo-erro.fo
      grade, na altura do controle mais alto ao lado. */
   .grade-saida > .campo-check-caixa { align-self: stretch; margin-top: 27px; }
 }
-@container (min-width: 760px) {
+@container (min-width: 768px) {
   .grade-saida { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   /* O centro de custo também: a regra das duas colunas (aos pares com a placa) é mais específica e
      valeria aqui. */
@@ -461,7 +461,7 @@ html:not(.js) .dialogo-confirmacao [data-fechar-dialogo]:not([formmethod="dialog
 /* Grade de colunas iguais: a última linha não estica um campo sozinho pela largura toda. A busca
    (primeiro campo) ocupa duas colunas quando há espaço. */
 .filtros { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); align-items: end; gap: var(--esp-2); }
-@media (min-width: 640px) { .filtros-campo:first-of-type { grid-column: span 2; } }
+@media (min-width: 641px) { .filtros-campo:first-of-type { grid-column: span 2; } }
 /* A coluna da grade também precisa de minmax(0, 1fr): sem ela, o texto longo de um filtro preenchido alarga a coluna além do campo e o controle passa por cima do vizinho. */
 .filtros-campo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; flex: 1 1 160px; min-width: 0; }
 .filtros-acoes { display: flex; align-items: center; gap: var(--esp-2); }
@@ -657,7 +657,7 @@ html.sem-has.teclado-aberto.js[data-gaveta] .carrinho-barra { display: none; }
 .recusa-titulo { font-size: 20px; }
 .recusa-titulo + .recusa-texto { margin-top: calc(-1 * var(--esp-1)); color: var(--texto-secundario); }
 .recusa .acoes { margin-top: var(--esp-1); }
-@media (max-width: 600px) { .recusa { padding: 20px var(--esp-2); border-radius: 24px; } }
+@media (max-width: 640px) { .recusa { padding: 20px var(--esp-2); border-radius: 24px; } }
 
 /* Dados (rótulo e valor) */
 .dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--esp-2) var(--esp-3); }
@@ -730,65 +730,36 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
 .indicador-dica:hover { color: var(--texto); }
 .indicador-dica::after { content: ""; position: absolute; top: 50%; left: 0; right: 0; height: var(--altura-controle); transform: translateY(-50%); }
 .indicador-acao.dica-flutuante { align-self: stretch; }
-@media (max-width: 1180px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) {
+@media (max-width: 1024px) { .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
   .indicadores { grid-template-columns: minmax(0, 1fr); }
   .indicador { min-height: 0; }
 }
 
-/* Chips (rádios de situação e chips com lista): 32px de desenho e 44px de toque (o `::after`); o
-   marcado em `--secundario-superficie`, com o `check`. O rádio fica fora do desenho, mas tem o foco. */
-.chips, .chips-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px var(--esp-1); margin: 0; padding: 0; border: 0; min-width: 0; }
-.chip { position: relative; display: inline-flex; cursor: pointer; }
-label.chip::after, .chip-menu > summary::after, .chip-link::after { content: ""; position: absolute; top: -6px; right: 0; bottom: -6px; left: 0; }
-.chip-entrada { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
-.chip-texto, .chip-menu > summary, .chip-link {
-  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px;
+/* Chips em links (`ul.chips-links`): o filtro que vai na URL (o veredito da conferência, o formulário
+   da página Formulários): 32px de desenho e 44px de toque (o `::after`); o atual em
+   `--secundario-superficie`, com o `check`. O texto pode quebrar. */
+.chips-links { display: flex; flex-wrap: wrap; align-items: center; gap: 12px var(--esp-1); margin: 0; padding: 0; border: 0; min-width: 0; list-style: none; }
+.chip-link {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 6px 14px;
   border: 1px solid var(--contorno); border-radius: var(--raio-controle); background: var(--fundo);
-  color: var(--texto-secundario); font-size: 13.5px; font-weight: 500; line-height: 1.2; white-space: nowrap;
+  color: var(--texto-secundario); font-size: 13.5px; font-weight: 500; line-height: 1.2; text-decoration: none;
   transition: background-color var(--transicao), color var(--transicao), border-color var(--transicao);
 }
-.chip-texto .icone, .chip-link .icone { display: none; flex: none; width: 16px; height: 16px; }
-.chip:hover .chip-texto, .chip-menu > summary:hover, .chip-link:hover { background: var(--superficie); }
-.chip-entrada:checked + .chip-texto, .chip-menu > summary.chip-ativo, .chip-link[aria-current] {
-  border-color: transparent; background: var(--secundario-superficie); color: var(--secundario-superficie-texto);
-}
-.chip-entrada:checked + .chip-texto, .chip-link[aria-current] { padding-left: 10px; }
-.chip-entrada:checked + .chip-texto .icone, .chip-link[aria-current] .icone { display: inline-block; }
-.chip-entrada:focus-visible + .chip-texto { box-shadow: var(--anel-foco); }
-
-/* Chips em links (`ul.chips-links`): o filtro que vai na URL (o veredito da conferência, o formulário
-   da página Formulários), no desenho do chip de rádio, com o texto que pode quebrar. */
-.chips-links { list-style: none; }
-.chip-link { position: relative; height: auto; min-height: 32px; padding-top: 6px; padding-bottom: 6px; white-space: normal; text-decoration: none; }
+.chip-link::after { content: ""; position: absolute; top: -6px; right: 0; bottom: -6px; left: 0; }
+.chip-link .icone { display: none; flex: none; width: 16px; height: 16px; }
+.chip-link:hover { background: var(--superficie); }
 .chip-link:not([aria-current]):hover { color: var(--texto); }
-
-/* Chip com lista: o `<details data-menu>` (menus.js) com o campo do filtro num painel flutuante. */
-.chip-menu { position: relative; display: inline-flex; }
-.chip-menu > summary { position: relative; padding-right: 10px; list-style: none; cursor: pointer; }
-.chip-menu > summary::-webkit-details-marker { display: none; }
-.chip-menu > summary .icone { width: 16px; height: 16px; transition: transform var(--transicao); }
-.chip-menu[open] > summary .icone:last-child { transform: rotate(180deg); }
-.chip-menu-rotulo { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; }
-.chip-menu-painel {
-  position: absolute; left: 0; top: calc(100% + 6px); z-index: 25; display: grid; gap: 6px;
-  width: max-content; min-width: 16rem; max-width: min(22rem, calc(100vw - 2 * var(--esp-2))); padding: var(--esp-2);
-}
-/* O painel aparece com o `open` do details, também com JavaScript (a casca o esconde sem `.aberto`). */
-.js .chip-menu[open] > .chip-menu-painel { display: grid; animation: painel-surge 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.chip-menu-periodo { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-1); }
-@media (max-width: 640px) {
-  /* No celular o painel ocupa a largura da barra de filtros e abre embaixo do chip. */
-  .filtros-chips-barra { position: relative; }
-  .chip-menu { position: static; }
-  .chip-menu-painel { left: 0; right: 0; width: auto; min-width: 0; max-width: none; }
-  .chip-menu-periodo { grid-template-columns: minmax(0, 1fr); }
-}
+.chip-link[aria-current] { padding-left: 10px; border-color: transparent; background: var(--secundario-superficie); color: var(--secundario-superficie-texto); }
+.chip-link[aria-current] .icone { display: inline-block; }
 
 /* Menu de ações de uma linha (⋮): acima do link que cobre a linha; abre para baixo e, nas duas
    últimas linhas de uma página com 5 ou mais, para cima (`menu-acoes-acima`), para a rolagem da
    tabela não o cortar. */
 .menu-acoes { position: relative; z-index: 2; display: inline-flex; }
+/* O aberto sobe acima dos ⋮ das outras linhas: com o mesmo z-index, o da linha seguinte vem depois no
+   HTML e seria desenhado por cima da lista. */
+.menu-acoes[open] { z-index: 3; }
 .menu-acoes > summary { list-style: none; color: var(--texto-secundario); }
 .menu-acoes > summary::-webkit-details-marker { display: none; }
 .menu-acoes > summary:hover { background: var(--superficie-alta); color: var(--texto); }
@@ -806,7 +777,7 @@ label.chip::after, .chip-menu > summary::after, .chip-link::after { content: "";
 .menu-acoes-item .icone { width: 20px; height: 20px; color: var(--texto-secundario); }
 .menu-acoes-item:hover { background: var(--superficie-media); color: var(--texto); text-decoration: none; }
 .menu-acoes-item:focus-visible { border-radius: 0; box-shadow: inset 0 0 0 2px var(--destaque); }
-@media (prefers-reduced-motion: reduce) { .menu-acoes-lista, .js .chip-menu[open] > .chip-menu-painel { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .menu-acoes-lista, .js .filtros-menu[open] > .filtros-menu-painel { animation: none; } }
 /* Lista curta (menos de 5 linhas): todo menu abre para baixo, e a rolagem reserva embaixo da última
    linha a altura do menu aberto (3 itens de 44px e as margens), seja qual for a altura das linhas. */
 .tabela-rolagem-curta { padding-bottom: 9.5rem; }
@@ -836,22 +807,69 @@ label.chip::after, .chip-menu > summary::after, .chip-link::after { content: "";
 .pagina-com-fab { padding-bottom: 72px; }
 @media (max-width: 640px) { .fab { right: var(--esp-2); bottom: calc(var(--esp-2) + env(safe-area-inset-bottom)); } }
 
-/* Barra de filtros do painel (`form#filtros-painel`): uma linha que quebra quando não cabe; com
-   JavaScript, o "Filtrar" some (continua o primeiro botão de envio, para o Enter). */
-.filtros-chips-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 12px var(--esp-1); }
-.filtros-rotulo { margin-right: 2px; font-size: 13px; color: var(--texto-secundario); }
-.filtros-divisor { width: 1px; height: 24px; margin: 0 6px; background: var(--borda); }
-.filtros-material { flex: 1 1 180px; min-width: 180px; max-width: 320px; }
-.filtros-material .campo-entrada { height: 32px; min-height: 0; padding-top: 0; padding-bottom: 0; border-radius: var(--raio-controle); font-size: 13.5px; }
+/* Controle segmentado (`segmentos`): a escolha única entre poucas opções, numa linha só e sem quebrar
+   (se não couber, rola de lado; na barra do painel nunca precisa, ver abaixo). A opção marcada em `--secundario-superficie`, com o `check`: o estado
+   nunca só pela cor. O foco fica por dentro, porque a borda do bloco cortaria o anel de fora. O alvo de
+   toque do rótulo tem a altura inteira do bloco (44px na área interna, a borda inclusa): o `::after`
+   cobre os 1px de borda de cima e de baixo, sem avançar sobre o vizinho. Por isso a lista não corta com
+   `overflow: hidden`; o raio dos cantos de fora vai nos fundos do primeiro e do último segmento. */
+.segmentos { min-width: 0; margin: 0; padding: 0; border: 0; overflow-x: auto; scrollbar-width: none; }
+.segmentos::-webkit-scrollbar { display: none; }
+.segmentos-lista { display: inline-flex; width: max-content; border: 1px solid var(--contorno); border-radius: var(--raio-controle); }
+.segmento { position: relative; display: inline-flex; cursor: pointer; }
+.segmento::after { content: ""; position: absolute; top: -1px; right: 0; bottom: -1px; left: 0; }
+.segmento + .segmento { border-left: 1px solid var(--contorno); }
+.segmento-entrada { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; pointer-events: none; }
+.segmento-texto {
+  display: inline-flex; align-items: center; gap: 6px; height: calc(var(--altura-controle) - 2px); padding: 0 14px;
+  background: var(--fundo); color: var(--texto-secundario); font-size: 14px; font-weight: 500; white-space: nowrap;
+  transition: background-color var(--transicao), color var(--transicao);
+}
+.segmento-texto .icone { display: none; flex: none; width: 16px; height: 16px; }
+.segmento:hover .segmento-texto { background: var(--superficie); }
+.segmento-entrada:checked + .segmento-texto { padding-left: 12px; background: var(--secundario-superficie); color: var(--secundario-superficie-texto); }
+.segmento-entrada:checked + .segmento-texto .icone { display: inline-block; }
+.segmento-entrada:focus-visible + .segmento-texto { box-shadow: inset 0 0 0 2px var(--destaque); }
+.segmento:first-child .segmento-texto { border-radius: calc(var(--raio-controle) - 1px) 0 0 calc(var(--raio-controle) - 1px); }
+.segmento:last-child .segmento-texto { border-radius: 0 calc(var(--raio-controle) - 1px) calc(var(--raio-controle) - 1px) 0; }
+
+/* Barra de filtros do painel (`form#filtros-painel`): situação (segmentos), material e o botão
+   "Filtros" numa linha só; os demais filtros ficam no painel do botão. Acima de 640px o segmentado
+   nunca encolhe nem é cortado (as quatro opções sempre inteiras): quem cede espaço é o material, que
+   em 641px fica com cerca de 110px (o ícone e o "Material"). Até 640px (sm) a situação ocupa a
+   primeira linha e o material e o botão, a de baixo. Com JavaScript, o "Filtrar" some (continua o
+   primeiro botão de envio, para o Enter). */
+.filtros-linha { position: relative; display: flex; align-items: center; gap: var(--esp-1) 12px; }
+.filtros-linha .segmentos { flex: none; }
+.filtros-material { flex: 1 1 0; min-width: 80px; }
+.filtros-material .campo-entrada { height: var(--altura-controle); min-height: 0; padding-top: 0; padding-bottom: 0; border-radius: var(--raio-controle); }
 .filtros-material .campo-entrada::placeholder { color: var(--texto-secundario); }
 .filtros-material .icone { left: 12px; width: 16px; height: 16px; color: var(--texto-secundario); }
 .filtros-material .campo-busca .campo-entrada { padding-left: 36px; }
-.filtros-linha-acoes { display: flex; align-items: center; gap: var(--esp-1); margin-left: auto; }
-.filtros-linha-acoes .botao-texto { font-size: 13px; }
 .js .filtros-enviar { display: none; }
-@media (max-width: 860px) {
-  .filtros-divisor { display: none; }
-  .filtros-material { flex-basis: 100%; min-width: 0; max-width: none; }
+.filtros-menu { flex: none; }
+.filtros-botao { gap: var(--esp-1); list-style: none; cursor: pointer; }
+.filtros-botao::-webkit-details-marker { display: none; }
+.filtros-botao .icone { width: 16px; height: 16px; }
+.filtros-botao-ativo, .filtros-menu[open] > .filtros-botao { border-color: transparent; background: var(--secundario-superficie); color: var(--secundario-superficie-texto); }
+.filtros-menu-painel {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 25; display: grid; gap: var(--esp-2);
+  width: min(28rem, 100%); padding: var(--esp-2);
+}
+/* O painel aparece com o `open` do details, também com JavaScript (a casca o esconde sem `.aberto`). */
+.js .filtros-menu[open] > .filtros-menu-painel { display: grid; animation: painel-surge 0.18s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.filtros-menu-titulo { margin: 0; font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; }
+.filtros-menu-grade { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-2) 12px; }
+.filtros-menu-acoes { display: flex; justify-content: flex-end; }
+@media (max-width: 640px) {
+  .filtros-linha { flex-wrap: wrap; }
+  .filtros-linha .segmentos { flex: 1 1 100%; }
+  /* As quatro opções cabem em 343px (o painel num celular de 375px), sem rolar de lado. */
+  .segmento-texto { padding: 0 10px; }
+  .segmento-entrada:checked + .segmento-texto { padding-left: 8px; }
+  .filtros-material { min-width: 0; }
+  .filtros-menu-painel { left: 0; width: auto; }
+  .filtros-menu-grade { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Busca da barra do topo (painel), em pílula tonal sem contorno: branca e elevada no foco. */

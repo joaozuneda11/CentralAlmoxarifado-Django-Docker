@@ -72,7 +72,8 @@
   }
 
   // Até 1286px a barra lateral vira um cabeçalho fixo (layouts.css) que cobriria a barra da fila
-  // ao rolar: a barra da fila gruda logo abaixo dele (`--fila-topo`, pedidos.css).
+  // ao rolar: a barra da fila gruda logo abaixo dele (`--fila-topo`, pedidos.css). 1286px é o
+  // breakpoint lg da escala do docs/DESIGN.md (tests/test_breakpoints.py confere este número).
   var CABECALHO_FIXO = window.matchMedia("(max-width: 1286px)");
 
   function ajustarTopo() {

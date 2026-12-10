@@ -1,15 +1,13 @@
 /*
- * Menus em `<details data-menu>` (spec 015): o ⋮ de cada linha da lista do painel e os chips com
- * lista dos filtros. Carregado com `defer` no <head>.
+ * Menus em `<details data-menu>` (spec 015): o ⋮ de cada linha da lista do painel e o painel do
+ * botão "Filtros". Carregado com `defer` no <head>.
  *
  * Melhoria progressiva: sem JavaScript o `<details>` abre e fecha sozinho, e os itens são links e
  * campos comuns. Com ele:
  * - abrir um menu fecha os outros;
  * - o Esc fecha o aberto e devolve o foco ao `summary` (o Esc que o dropdown.js usa para fechar a
  *   própria lista não chega aqui);
- * - o clique fora fecha;
- * - escolher uma opção num chip com lista (`select`) fecha o chip; nos campos de data, não (o
- *   período tem dois).
+ * - o clique fora fecha.
  *
  * Os eventos são delegados no `document`: ao restaurar o histórico, o HTMX troca o <body> e os
  * elementos são outros.
@@ -60,11 +58,5 @@
     abertos().forEach(function (menu) {
       if (!menu.contains(e.target)) fechar(menu, false);
     });
-  });
-
-  document.addEventListener("change", function (e) {
-    if (!(e.target instanceof HTMLSelectElement)) return;
-    var menu = e.target.closest("details.chip-menu[data-menu][open]");
-    if (menu) fechar(menu, true);
   });
 })();
