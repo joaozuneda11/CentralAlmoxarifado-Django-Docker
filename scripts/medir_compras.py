@@ -221,8 +221,7 @@ def main() -> int:
     parser.add_argument(
         "--eventos",
         type=int,
-        default=5000,
-        help="total exato de eventos do pedido, como a carga imprime",
+        help="total exato de eventos do pedido, como a carga imprime (obrigatório com --pedido)",
     )
     parser.add_argument(
         "--esperado",
@@ -230,7 +229,10 @@ def main() -> int:
         required=True,
         help="quantos pedidos o filtro Todos deve listar (sem o total, a perda não se prova)",
     )
-    return medir(parser.parse_args())
+    args = parser.parse_args()
+    if args.pedido is not None and args.eventos is None:
+        parser.error("--pedido exige --eventos com o total exato que a carga imprimiu")
+    return medir(args)
 
 
 if __name__ == "__main__":

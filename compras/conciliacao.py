@@ -598,7 +598,9 @@ def revisitar_pendentes() -> dict[str, int]:
 
 def _fotos_mais_recentes(pedido: PedidoCompra) -> list[RequisicaoEntradaOficial]:
     """As requisições cuja foto mais recente (de uma extração bem-sucedida, não de arquivo) cita o
-    pedido. A foto posterior que já não o cita (o pedido trocado ou apagado no SCPI) vence."""
+    pedido. A foto posterior que já não o cita (o pedido trocado ou apagado no SCPI) vence, e a
+    requisição que uma extração posterior cobrindo a data dela já não traz (excluída no SCPI) fica
+    de fora, como no robô."""
     validas = RequisicaoEntradaOficial.objects.filter(
         extracao__importacao__situacao=Importacao.Situacao.SUCESSO
     ).exclude(extracao__motivo=ExtracaoEntradas.Motivo.ARQUIVO)
@@ -615,6 +617,8 @@ def _fotos_mais_recentes(pedido: PedidoCompra) -> list[RequisicaoEntradaOficial]
         .prefetch_related("itens")
         .order_by("ano", "numero", "-extracao__importacao__inicio", "-pk")
     )
+    from compras.robo import _sumiu_depois  # o robô importa este módulo
+
     escolhidas: list[RequisicaoEntradaOficial] = []
     vistas: set[tuple[int, int]] = set()
     for foto in fotos:
@@ -622,7 +626,9 @@ def _fotos_mais_recentes(pedido: PedidoCompra) -> list[RequisicaoEntradaOficial]
         if chave not in citadas or chave in vistas:
             continue
         vistas.add(chave)
-        if (foto.pedido_ano, foto.pedido_numero) == (pedido.ano, pedido.numero):
+        if (foto.pedido_ano, foto.pedido_numero) == (pedido.ano, pedido.numero) and not (
+            _sumiu_depois(foto)
+        ):
             escolhidas.append(foto)
     return escolhidas
 

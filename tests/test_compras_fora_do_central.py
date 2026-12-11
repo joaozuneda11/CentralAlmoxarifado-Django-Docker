@@ -458,6 +458,19 @@ def test_revisita_usa_a_foto_mais_recente_da_requisicao(pedido, scpi, com_marco)
     assert not TravaPedido.objects.filter(pedido__numero=600).exists()
 
 
+def test_revisita_ignora_a_requisicao_que_uma_extracao_posterior_ja_nao_traz(
+    pedido, scpi, com_marco
+):
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+    scpi.salvas.pop()  # excluída no SCPI: a extração seguinte cobre a data e não a traz
+    call_command("conciliar_entradas")
+    _importar_pedidos(scpi)
+    assert not EntradaForaDoCentral.objects.exists()
+
+
 def test_importacao_grava_o_filtro_e_a_marca_de_nao_completa(scpi):
     from compras.models import ImportacaoPedidos
 
