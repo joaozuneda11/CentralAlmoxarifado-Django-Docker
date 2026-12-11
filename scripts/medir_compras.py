@@ -65,7 +65,9 @@ def operacoes(args) -> dict[str, str]:
     lista = "/painel/compras/"
     ops = {
         "lista padrão": lista,
-        "busca por NF repetida": f"{lista}?q={args.nf}",
+        # Em Todos: os pedidos da NF repetida da carga estão fora do relatório filtrado.
+        "busca por NF repetida": f"{lista}?"
+        + urllib.parse.urlencode({"q": args.nf, "filtro": "todos", "exercicio": "todos"}),
         "vazia com contagem": f"{lista}?"
         + urllib.parse.urlencode({"q": args.vazia, "filtro": "anulados"}),
     }
@@ -131,6 +133,13 @@ def medir(args) -> int:
             f"{nome:28} n={len(tempos):4} p50={statistics.median(tempos):.3f}s "
             f"p95={p95:.3f}s máx={tempos[-1]:.3f}s erros={erros} {'OK' if ok else 'ACIMA'}"
         )
+    # A busca por NF só vale se achou a NF em pedidos de fornecedores diferentes (a carga a repete).
+    _, status, corpo = clientes[0].get(ops["busca por NF repetida"])
+    achados = len(set(RE_PEDIDO.findall(corpo)))
+    nf_ok = status == 200 and achados >= args.nf_minimo
+    print(f"Busca por NF {args.nf}: {achados} pedidos (mínimo {args.nf_minimo}) "
+          f"{'OK' if nf_ok else 'FALHOU'}")  # fmt: skip
+    falhou |= not nf_ok
     ok, texto = paginas_sem_perda(clientes[0], "/painel/compras/?filtro=todos", args.esperado)
     print(f"Todos, sem perda nem repetição: {texto} {'OK' if ok else 'FALHOU'}")
     falhou |= not ok
@@ -145,6 +154,9 @@ def main() -> int:
     parser.add_argument("--clientes", type=int, default=5)
     parser.add_argument("--respostas", type=int, default=100)
     parser.add_argument("--nf", default="500000")
+    parser.add_argument(
+        "--nf-minimo", type=int, default=2, help="pedidos que a busca pela NF tem de achar"
+    )
     parser.add_argument("--vazia", default="FORNECEDOR SINTÉTICO")
     parser.add_argument("--pedido", type=int, help="pk de um pedido para medir a abertura")
     parser.add_argument(

@@ -4,6 +4,8 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+# Um índice por migration: o DDL do MySQL/MariaDB não é transacional, e uma falha no segundo de
+# uma migration com dois deixaria o primeiro criado sem a migration registrada.
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -15,9 +17,5 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="recebimento",
             index=models.Index(fields=["nf"], name="recebimento_nf_idx"),
-        ),
-        migrations.AddIndex(
-            model_name="requisicaoentradaoficial",
-            index=models.Index(fields=["nf"], name="req_entrada_nf_idx"),
         ),
     ]

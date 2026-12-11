@@ -1014,7 +1014,7 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   `aberto`; `travados`; `concluidos`, `anulados` e `outras`, que pré-selecionam em SQL com
   `consultas.preselecao_situacao` e decidem pela regra pura antes de paginar; `todos`), `exercicio`
   (o ano, padrão o corrente, ou `todos`), a busca por NF (termo só de dígitos, igualdade sem zeros à
-  esquerda, recebimento em qualquer estado e entrada de fora ligada; índices da `compras/0009`), a
+  esquerda, recebimento em qualquer estado e entrada de fora ligada; índices da `compras/0009` e da `0010`), a
   contagem do resultado vazio com o link para Todos e a coluna Última entrega
   (`consultas.ultima_entrega`); os filtros são links (`a.segmento` com `aria-current`) que levam o
   termo e o exercício. A página do pedido abre em qualquer situação e mostra, por item, o recebido

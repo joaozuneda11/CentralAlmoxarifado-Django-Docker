@@ -36,7 +36,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 ## Regras gerais
 
 - Código Python: Serena antes, quando disponível (`CLAUDE.md`); senão, ferramentas nativas e o aviso.
-- Migrations sempre novas: `compras/0009` (PR 1), `compras/0010` (PR 2), `compras/0011` (PR 3).
+- Migrations sempre novas: `compras/0009` e `compras/0010` (PR 1, um índice em cada: o DDL do MySQL/MariaDB não é transacional), `compras/0011` (PR 2), `compras/0012` (PR 3).
 - **SC-006**: o filtro padrão e a decisão de Com saldo não mudam. `regras.disponibilidade`,
   `consultas.saldos_do_pedido` e `consultas.estado_do_pedido` só são chamados, nunca alterados no
   comportamento.
@@ -65,7 +65,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 - [x] T007 `FotoItem`, `FotoPedido`, `Situacao`, `situacao_filtrada`, `situacao_completa` e `ROTULOS` em `compras/situacao.py` (puro, sem ORM; data-model "Situação")
 - [x] T008 `consultas.fotos_dos_pedidos(ids, agora)` com poucas consultas (itens, somas de `ItemRecebimento` de `LANCADO` por `item_id`, abertos, travas, última importação) e `consultas.modo_do_exercicio(exercicio)` (sempre `filtrado` até o PR 4, R12) em `compras/consultas.py`
 - [x] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; antes da troca, fixar num teste o resultado esperado de cada subestado (`disponivel`, `travado`, `precisa_conferencia`, sem item disponível) com a implementação atual, e manter o teste verde depois, em `tests/test_compras_lista.py`. **Feito no PR 1 só o teste que fixa o resultado**: a troca ficou de fora, porque a foto não leva a reserva que decide "precisa de conferência" e trocar não traria ganho; `estados_dos_pedidos` segue como estava
-- [x] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e a migration `compras/0009_indices_nf.py`
+- [x] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e as migrations `compras/0009_indices_nf.py` e `compras/0010_indice_nf_entrada.py` (um índice em cada)
 
 **Checkpoint**: `pytest tests/test_compras_situacao.py tests/test_compras_lista.py` verde; `makemigrations --check` limpo.
 
@@ -143,7 +143,7 @@ No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
 
 ### Implementação
 
-- [ ] T035 [US3] Modelos `MudancaItemPedido`, `TransicaoPedido` (com o `EXCLUIDO` já nos `choices`), `ClassificacaoPedido` (FK `importacao` ou `recebimento`, `CheckConstraint`), `AlteracaoRecebimento` e `PedidoCompra.criado_por` (data-model) e a migration `compras/0010_linha_do_tempo.py` (com o passo de dados que cria a `AlteracaoRecebimento` `legado=True`, `autor` nulo, de cada recebimento com `alterado_em`: `CANCELADO` para o recebimento cancelado, `ALTERADO` para os demais); admin só leitura em `compras/models.py` e `compras/admin.py`
+- [ ] T035 [US3] Modelos `MudancaItemPedido`, `TransicaoPedido` (com o `EXCLUIDO` já nos `choices`), `ClassificacaoPedido` (FK `importacao` ou `recebimento`, `CheckConstraint`), `AlteracaoRecebimento` e `PedidoCompra.criado_por` (data-model) e a migration `compras/0011_linha_do_tempo.py` (com o passo de dados que cria a `AlteracaoRecebimento` `legado=True`, `autor` nulo, de cada recebimento com `alterado_em`: `CANCELADO` para o recebimento cancelado, `ALTERADO` para os demais); admin só leitura em `compras/models.py` e `compras/admin.py`
 - [ ] T036 [US3] Gravação das mudanças, transições e `criado_por` na importação, na transação de `scpi.execucao.executar` em `compras/importacao.py`
 - [ ] T037 [US3] `compras/classificacao.py` (`registrar(exercicio, importacao)`, `garantir_inicial(pedido)` e `registrar_pedido(pedido, recebimento)`, R10) chamado no fim da importação aceita
 - [ ] T038 [US3] `AlteracaoRecebimento` em `editar_recebimento`, `cancelar_recebimento` e `resolver_recebimento` (`cancelar`); `garantir_inicial` antes da mudança e `registrar_pedido` depois, em `resolver_recebimento`, `cancelar_recebimento` e `ligar_a_mao`, com o pedido travado, em `compras/servicos.py`
@@ -160,7 +160,7 @@ No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
 Detalhar depois que o PR 2 entrar ([contracts/importacao.md](contracts/importacao.md#pr-3--esboço), R13, R14).
 
 - [ ] T042 [US5] Testes de D5 (presente e zerado, todos os itens presentes, sem aberto → sem reserva nem trava; item ausente impede D5 → reserva e trava como na spec 014 (FR-024); trava aberta intacta; posição aceita mais recente no instante) e da revisita (pendente vira entrada uma vez só) em `tests/test_compras_fora_do_central.py`
-- [ ] T043 [US5] `EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos` e a migration `compras/0011`
+- [ ] T043 [US5] `EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos` e a migration `compras/0012`
 - [ ] T044 [US5] D5 em `compras/conciliacao.py` (`_entrada_de_fora`) e a reserva ignorando `sem_reserva` em `compras/consultas.py`
 - [ ] T045 [US5] `revisitar_pendentes(exercicio)` chamado depois da importação aceita, sob a trava da conciliação de entradas
 

@@ -93,7 +93,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `versao` | inteiro | a versão gravada pela alteração |
 | `momento` | DateTime | |
 | `autor` | FK usuário, `PROTECT`, nulo | nulo só no `legado` |
-| `legado` | booleano | criado pela migration `compras/0010` a partir do `alterado_em` existente (passo de dados depois do esquema), com `tipo=CANCELADO` no recebimento cancelado e `ALTERADO` nos demais; o código nunca grava `legado=True` |
+| `legado` | booleano | criado pela migration `compras/0011` a partir do `alterado_em` existente (passo de dados depois do esquema), com `tipo=CANCELADO` no recebimento cancelado e `ALTERADO` nos demais; o código nunca grava `legado=True` |
 | `tipo` | `ALTERADO`, `CANCELADO` | |
 | `motivo` | texto curto | o do cancelamento |
 
