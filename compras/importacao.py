@@ -11,7 +11,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from catalogo.models import Importacao
-from compras.models import ItemPedidoCompra, PedidoCompra
+from compras.models import ItemPedidoCompra, MudancaItemPedido, PedidoCompra, TransicaoPedido
 from compras.regras import rotulo_pedido, subconjunto_que_explica
 from pedidos.regras import norm_u
 from scpi.execucao import Resultado, executar
@@ -40,6 +40,14 @@ CAMPOS_ITEM = (
     "ausente_desde",
 )
 CAMPOS_PEDIDO = ("data", "fornecedor_codigo", "fornecedor_nome", "atualizado_por", "ausente_desde")
+# Os campos do item que a linha do tempo acompanha (spec 016): o do registro → o do item.
+CAMPOS_HISTORICO = (
+    (MudancaItemPedido.Campo.QUANTIDADE, "quantidade"),
+    (MudancaItemPedido.Campo.ANULADO, "anulado"),
+    (MudancaItemPedido.Campo.SUBPEDIDO, "pedida"),
+    (MudancaItemPedido.Campo.JA_ENTROU, "ja_entrou"),
+    (MudancaItemPedido.Campo.SALDO, "saldo_scpi"),
+)
 
 
 def _max(modelo, campo: str) -> int:
@@ -106,7 +114,7 @@ def gravar(
     por_pedido: dict[tuple[int, int], LinhaPedidoCompra] = {}
     for linha in linhas:
         por_pedido.setdefault((linha.ano, linha.numero), linha)
-    criar_pedidos, atualizar_pedidos = [], []
+    criar_pedidos, atualizar_pedidos, voltaram = [], [], []
     for chave_pedido, linha in por_pedido.items():
         valores = {
             "data": linha.data,
@@ -128,10 +136,16 @@ def gravar(
         if pedido is None:
             criar_pedidos.append(
                 PedidoCompra(
-                    exercicio=exercicio, ano=chave_pedido[0], numero=chave_pedido[1], **valores
+                    exercicio=exercicio,
+                    ano=chave_pedido[0],
+                    numero=chave_pedido[1],
+                    criado_por=importacao,
+                    **valores,
                 )
             )
         else:
+            if pedido.ausente_desde_id is not None:
+                voltaram.append(pedido.pk)
             for campo, valor in valores.items():
                 setattr(pedido, campo, valor)
             atualizar_pedidos.append(pedido)
@@ -148,6 +162,8 @@ def gravar(
     # Itens.
     deltas: dict[tuple[int, str], Decimal] = {}
     criar_itens, atualizar_itens = [], []
+    # A posição de antes de cada item que veio, para a linha do tempo (None: item novo).
+    posicao_antes: dict[tuple[int, int], dict | None] = {}
     for linha in linhas:
         pedido = pedidos[(linha.ano, linha.numero)]
         valores = {
@@ -167,6 +183,14 @@ def gravar(
             "ausente_desde": None,
         }
         antes = itens_antes.get((pedido.pk, linha.item))
+        posicao_antes[(pedido.pk, linha.item)] = (
+            None
+            if antes is None
+            else {
+                "valores": {campo: getattr(antes, campo) for _, campo in CAMPOS_HISTORICO},
+                "ausente": antes.ausente_desde_id is not None,
+            }
+        )
         if antes is None:
             criar_itens.append(
                 ItemPedidoCompra(pedido=pedido, item=linha.item, ja_entrou_anterior=None, **valores)
@@ -191,8 +215,19 @@ def gravar(
     ItemPedidoCompra.objects.bulk_create(criar_itens, batch_size=LOTE)
     ItemPedidoCompra.objects.bulk_update(atualizar_itens, CAMPOS_ITEM, batch_size=LOTE)
     ItemPedidoCompra.objects.filter(pk__in=[i.pk for i in sumiram]).update(ausente_desde=importacao)
+    _registrar_linha_do_tempo(
+        importacao,
+        exercicio,
+        posicao_antes,
+        saiu=[p.pk for p in ausentes],
+        voltou=voltaram,
+        itens_sumidos=sumiram,
+    )
 
     _explicar_ja_entrou(importacao, exercicio, deltas, avisos)
+    from compras import classificacao
+
+    classificacao.registrar(exercicio, importacao)
     if sumiram or ausentes:
         avisos.append(
             f"{len(sumiram)} {'item' if len(sumiram) == 1 else 'itens'} e "
@@ -200,6 +235,90 @@ def gravar(
             "relatório e ficaram como ausentes (nada foi apagado)."
         )
     return Resultado(len(linhas), avisos)
+
+
+def _registrar_linha_do_tempo(
+    importacao, exercicio, posicao_antes, *, saiu, voltou, itens_sumidos
+) -> None:
+    """O que a importação mudou, para a linha do tempo do pedido (spec 016, contrato da
+    importação), na mesma transação: a posição inicial do item visto pela primeira vez depois da
+    implantação, cada campo que mudou e as saídas e voltas do pedido e do item. O item que sai ou
+    volta junto com o pedido fica só no evento do pedido."""
+    momento = importacao.inicio
+    itens = {
+        (i.pedido_id, i.item): i
+        for i in ItemPedidoCompra.objects.filter(pedido__exercicio=exercicio)
+    }
+    pedidos_vindos = {chave[0] for chave in posicao_antes}
+    com_registro: set[int] = set()
+    for bloco in _em_blocos(sorted(pedidos_vindos)):
+        com_registro.update(
+            MudancaItemPedido.objects.filter(pedido_id__in=bloco)
+            .values_list("item_id", flat=True)
+            .distinct()
+        )
+    mudancas, transicoes = [], []
+    voltou_set = set(voltou)
+    for chave, anterior in posicao_antes.items():
+        item = itens[chave]
+        inicial = item.pk not in com_registro
+        for campo, atributo in CAMPOS_HISTORICO:
+            depois = getattr(item, atributo)
+            if inicial:
+                antes = None
+            else:
+                antes = anterior["valores"][atributo] if anterior else None
+                if antes == depois:
+                    continue
+            mudancas.append(
+                MudancaItemPedido(
+                    item=item,
+                    pedido_id=item.pedido_id,
+                    importacao=importacao,
+                    momento=momento,
+                    campo=campo,
+                    antes=antes,
+                    depois=depois,
+                )
+            )
+        if anterior and anterior["ausente"] and item.pedido_id not in voltou_set:
+            transicoes.append(
+                TransicaoPedido(
+                    pedido_id=item.pedido_id,
+                    item=item,
+                    importacao=importacao,
+                    momento=momento,
+                    tipo=TransicaoPedido.Tipo.ITEM_VOLTOU,
+                )
+            )
+    saiu_set = set(saiu)
+    for item in itens_sumidos:
+        if item.pedido_id in saiu_set:
+            continue
+        transicoes.append(
+            TransicaoPedido(
+                pedido_id=item.pedido_id,
+                item=item,
+                importacao=importacao,
+                momento=momento,
+                tipo=TransicaoPedido.Tipo.ITEM_AUSENTE,
+            )
+        )
+    for pedido_ids, tipo in (
+        (saiu, TransicaoPedido.Tipo.SAIU),
+        (voltou, TransicaoPedido.Tipo.VOLTOU),
+    ):
+        transicoes.extend(
+            TransicaoPedido(pedido_id=pk, importacao=importacao, momento=momento, tipo=tipo)
+            for pk in pedido_ids
+        )
+    MudancaItemPedido.objects.bulk_create(mudancas, batch_size=LOTE)
+    TransicaoPedido.objects.bulk_create(transicoes, batch_size=LOTE)
+
+
+def _em_blocos(ids: list[int], tamanho: int = LOTE):
+    for inicio in range(0, len(ids), tamanho):
+        yield ids[inicio : inicio + tamanho]
 
 
 def _explicar_ja_entrou(importacao, exercicio, deltas, avisos: list[str]) -> None:

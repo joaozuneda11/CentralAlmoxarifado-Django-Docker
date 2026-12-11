@@ -1,0 +1,14 @@
+{% for evento in eventos %}
+<li class="linha-tempo-evento" data-tipo="{{ evento.tipo }}">
+  <span class="linha-tempo-quando texto-suave">{{ evento.data|date:"d/m/Y" }}{% if evento.hora and evento.tipo != "legado" %} {{ evento.hora|time:"H:i" }}{% endif %}</span>
+  <div class="linha-tempo-corpo">
+    <p class="linha-tempo-texto">{% if evento.link %}<a href="{{ evento.link }}">{{ evento.texto }}</a>{% else %}{{ evento.texto }}{% endif %}</p>
+    {% if evento.detalhe %}<p class="texto-suave texto-pequeno">{{ evento.detalhe }}</p>{% endif %}
+  </div>
+</li>
+{% endfor %}
+{% if cursor %}
+<li class="linha-tempo-mais">
+  <button type="button" class="botao botao-secundario" hx-get="{% url 'compras:pedido_historico' pedido.pk %}?antes={{ cursor|urlencode }}" hx-target="closest li" hx-swap="outerHTML">Ver eventos anteriores</button>
+</li>
+{% endif %}

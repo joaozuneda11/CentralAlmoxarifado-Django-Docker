@@ -1022,8 +1022,25 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   (`consultas.estoque_dos_itens`: canônico visível com `estoque_em`, senão "Estoque indisponível"), o
   quadro Entregas e as diferenças para o "Já entrou" (`compras/entregas.py`, puro: a entrada de fora
   com o código em mais de um item não é atribuída e só dá diferença no total do código, com as
-  unidades iguais). `scripts/carga_historico.py` (recusa `DEBUG=0`) e `scripts/medir_compras.py`
-  medem P7 (p95 ≤ 2 s).
+  unidades iguais). `scripts/carga_historico.py` (recusa `DEBUG=0`; `--eventos`, o pedido de 5.000
+  eventos) e `scripts/medir_compras.py` (com `--pedido`, a linha do tempo) medem P7 (p95 ≤ 2 s).
+  **PR 2 (linha do tempo)**: quatro registros só de inserção (migration `compras/0011`, com o passo de
+  dados que faz do `alterado_em` existente uma `AlteracaoRecebimento` `legado`; admin só leitura):
+  `MudancaItemPedido` (posição inicial com `antes` nulo na primeira importação que vê o item depois da
+  implantação, depois um por campo que muda), `TransicaoPedido` (saiu, voltou; item ausente e item
+  voltou só com o pedido presente), `ClassificacaoPedido` (`compras/classificacao.py`: `registrar` no
+  fim da importação aceita, na transação dela; `garantir_inicial` e `registrar_pedido` nos serviços de
+  recebimento que mexem no pedido ausente: `resolver_recebimento`, `cancelar_recebimento`,
+  `ligar_a_mao`; o robô de entradas não classifica; `CONFIRMADA`/`REVISTA` só no modo completo) e
+  `AlteracaoRecebimento` (edição e cancelamento); mais o `PedidoCompra.criado_por`. A importação
+  recusada não grava nada. `compras/historico.py` (puro) ordena pela chave `(data, so_data, hora,
+  ordem_do_tipo, id)` decrescente (o evento só com data, a entrada de fora, fica no topo do dia), corta
+  em blocos de 100 e assina o cursor; `consultas.eventos_do_pedido` lê cada fonte com `LIMIT 101` abaixo
+  do cursor (`_abaixo`, a mesma chave em SQL; nos agrupados, por grupo). A seção Linha do tempo do
+  pedido mostra os 100 mais recentes e o "Ver eventos anteriores" pede `compras:pedido_historico`
+  (cursor inválido é 400); a cobertura começa no primeiro registro gravado
+  (`consultas.inicio_do_historico`, ou `INICIO_HISTORICO_PADRAO`). Componente `linha-tempo` no
+  `componentes.css` e no `DESIGN.md`.
 - `implantacao` (sem modelos nem migrations) guarda o backup, o `robos_em_andamento` e a carga
   do de/para. A migração única das planilhas do Apps Script (`importar_planilhas`, com
   `conversao.py` e `migracao.py`) foi feita e removida; o código fica na tag `v1.0.1`. Do que ela

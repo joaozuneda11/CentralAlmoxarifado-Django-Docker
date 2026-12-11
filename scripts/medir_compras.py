@@ -13,7 +13,8 @@ perdeu ou repetiu entre as páginas.
 os que já existiam mais os da carga (sem ele não se prova que nada se perdeu entre as páginas).
 
 A senha vem de --senha ou da variável MEDIR_SENHA. Critério de P7: p95 ≤ 2,0 s em cada operação,
-sem erro. As operações da linha do tempo chegam com o PR 2.
+sem erro. Com `--pedido` (o da carga, com 5.000 eventos), mede também a primeira abertura da linha
+do tempo e o bloco seguinte, e confere que os blocos trazem todos os eventos sem repetição.
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ from concurrent.futures import ThreadPoolExecutor
 LIMITE_P95_S = 2.0
 RE_CSRF = re.compile(r'name="csrfmiddlewaretoken" value="([^"]+)"')
 RE_PEDIDO = re.compile(r'href="[^"]*/compras/pedidos/(\d+)/"')
+RE_PROXIMO = re.compile(r'hx-get="([^"]*/historico/\?antes=[^"]+)"')
+RE_EVENTO = re.compile(r'<li class="linha-tempo-evento"')
 
 
 class Cliente:
@@ -79,6 +82,39 @@ def operacoes(args) -> dict[str, str]:
     return ops
 
 
+def caminho_do_bloco(cliente, args) -> str | None:
+    """O "Ver eventos anteriores" da página do pedido: o bloco seguinte da linha do tempo."""
+    _, _, corpo = cliente.get(f"/painel/compras/pedidos/{args.pedido}/")
+    achado = RE_PROXIMO.search(corpo)
+    return html_unescape(achado.group(1)) if achado else None
+
+
+def html_unescape(texto: str) -> str:
+    import html
+
+    return html.unescape(texto)
+
+
+def blocos_sem_perda(cliente, args) -> tuple[bool, str]:
+    """Percorre a linha do tempo inteira pelos botões e conta os eventos."""
+    _, status, corpo = cliente.get(f"/painel/compras/pedidos/{args.pedido}/")
+    total, blocos = len(RE_EVENTO.findall(corpo)), 1
+    vistos = set()
+    while status == 200:
+        achado = RE_PROXIMO.search(corpo)
+        if not achado:
+            break
+        caminho = html_unescape(achado.group(1))
+        if caminho in vistos:
+            return False, f"cursor repetido no bloco {blocos}"
+        vistos.add(caminho)
+        _, status, corpo = cliente.get(caminho)
+        total += len(RE_EVENTO.findall(corpo))
+        blocos += 1
+    ok = status == 200 and total >= args.eventos
+    return ok, f"{total} eventos em {blocos} blocos (mínimo {args.eventos})"
+
+
 def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int) -> tuple[bool, str]:
     """Percorre as páginas de `filtro=todos` e confere que nenhum pedido se repete nem falta. Uma
     página que não responde 200 interrompe o percurso e reprova, e o número de pedidos
@@ -116,6 +152,13 @@ def medir(args) -> int:
         raise SystemExit("Informe a senha (--senha ou MEDIR_SENHA).")
     clientes = [Cliente(args.url, args.usuario, senha) for _ in range(args.clientes)]
     ops = operacoes(args)
+    if args.pedido:
+        bloco = caminho_do_bloco(clientes[0], args)
+        if bloco is None:
+            raise SystemExit(
+                "O pedido não tem o botão do bloco seguinte: rode a carga com eventos."
+            )
+        ops["linha do tempo: bloco seguinte"] = bloco
     for caminho in ops.values():  # aquecimento
         for cliente in clientes:
             cliente.get(caminho)
@@ -147,6 +190,10 @@ def medir(args) -> int:
     ok, texto = paginas_sem_perda(clientes[0], "/painel/compras/?filtro=todos", args.esperado)
     print(f"Todos, sem perda nem repetição: {texto} {'OK' if ok else 'FALHOU'}")
     falhou |= not ok
+    if args.pedido:
+        ok, texto = blocos_sem_perda(clientes[0], args)
+        print(f"Linha do tempo em blocos: {texto} {'OK' if ok else 'FALHOU'}")
+        falhou |= not ok
     return 1 if falhou else 0
 
 
@@ -162,7 +209,12 @@ def main() -> int:
         "--nf-minimo", type=int, default=2, help="pedidos que a busca pela NF tem de achar"
     )
     parser.add_argument("--vazia", default="FORNECEDOR SINTÉTICO")
-    parser.add_argument("--pedido", type=int, help="pk de um pedido para medir a abertura")
+    parser.add_argument(
+        "--pedido", type=int, help="pk de um pedido para medir a abertura e a linha do tempo"
+    )
+    parser.add_argument(
+        "--eventos", type=int, default=5000, help="eventos que a linha do tempo deve mostrar"
+    )
     parser.add_argument(
         "--esperado",
         type=int,

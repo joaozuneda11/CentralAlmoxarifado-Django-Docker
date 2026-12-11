@@ -11,14 +11,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.db.models import Exists, OuterRef, Q
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from catalogo.models import Importacao, Material
-from compras import consultas, regras, servicos
+from compras import consultas, historico, regras, servicos
 from compras import situacao as situacao_pedido
 from compras.forms import FormularioCancelamento, FormularioRecebimento
 from compras.models import (
@@ -200,6 +200,29 @@ def _pedido_com_saldos(pk: int, *, ignorar: int | None = None):
 
 @login_required
 @never_cache
+@require_GET
+def pedido_historico(request, pk):
+    """O bloco seguinte da linha do tempo (spec 016, contrato `linha-do-tempo.md`): até 100
+    eventos abaixo do cursor assinado e, se houver mais, o botão do próximo bloco."""
+    pedido = get_object_or_404(PedidoCompra, pk=pk)
+    try:
+        antes = historico.ler_cursor(request.GET.get("antes", ""))
+    except ValueError:
+        return HttpResponseBadRequest("Cursor inválido.")
+    eventos, proximo = consultas.eventos_do_pedido(pedido, antes)
+    return render(
+        request,
+        "compras/_linha_do_tempo.html",
+        {
+            "pedido": pedido,
+            "eventos": eventos,
+            "cursor": historico.cursor(proximo) if proximo else None,
+        },
+    )
+
+
+@login_required
+@never_cache
 def pedido(request, pk):
     """O pedido em qualquer situação e exercício (spec 016, contrato da página): o cabeçalho com a
     situação, os itens com o recebido, a última entrada e o estoque de hoje, as entregas e as
@@ -225,6 +248,7 @@ def pedido(request, pk):
             pk__in={i.ausente_desde_id for i in pedido.itens.all()} | {pedido.ausente_desde_id}
         )
     }
+    eventos, proximo = consultas.eventos_do_pedido(pedido)
     ultima_importacao = consultas.ultima_importacao_pedidos(pedido.exercicio)
     # A data dos números de cada item: a última importação (presente) ou a última antes do sumiço.
     posicoes = consultas.posicoes_antes(pedido.exercicio, ausentes_em)
@@ -257,6 +281,9 @@ def pedido(request, pk):
             "travas": consultas.travas_abertas(pedido),
             "entradas_fora": pedido.entradas_fora_do_central.select_related("requisicao"),
             "ultima_importacao": ultima_importacao,
+            "eventos": eventos,
+            "cursor": historico.cursor(proximo) if proximo else None,
+            "inicio_historico": consultas.inicio_do_historico(),
             "pode_receber": estado in ("disponivel", "precisa_conferencia")
             and any(linha.motivo is None and linha.saldo_livre > 0 for linha in linhas),
         },

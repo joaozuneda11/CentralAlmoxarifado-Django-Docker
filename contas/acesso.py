@@ -134,6 +134,7 @@ REGRAS_POR_ROTA: dict[str, Regra | str] = {
     "catalogo:curva": _CURVA,
     "compras:pedidos": _COMPRAS,
     "compras:pedido": _COMPRAS,
+    "compras:pedido_historico": _COMPRAS,
     "compras:receber": _COMPRAS,
     "compras:recebimento": _COMPRAS,
     "compras:editar_recebimento": _COMPRAS,

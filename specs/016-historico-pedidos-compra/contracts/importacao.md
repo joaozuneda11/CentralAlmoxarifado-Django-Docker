@@ -11,7 +11,7 @@ que aborta (leitura inválida, corte de 20%, outro exercício) não grava nada d
 | item visto pela primeira vez **depois da implantação** (sem nenhuma `MudancaItemPedido`) | uma `MudancaItemPedido` por campo com `antes = NULL` (posição inicial) |
 | campo do item mudou (`quantidade`, `anulado`, `pedida`→`subpedido`, `ja_entrou`, `saldo_scpi`→`saldo`) | `MudancaItemPedido(antes, depois)` |
 | pedido passou a ausente / voltou | `TransicaoPedido` `SAIU` / `VOLTOU` |
-| item passou a ausente / voltou | `TransicaoPedido` `ITEM_AUSENTE` / `ITEM_VOLTOU` com o item |
+| item passou a ausente / voltou | `TransicaoPedido` `ITEM_AUSENTE` / `ITEM_VOLTOU` com o item, só com o pedido presente nas duas importações (o item que sai ou volta junto com o pedido fica no `SAIU`/`VOLTOU` dele) |
 | nada mudou | nada |
 
 `momento` é o início da importação (`Importacao.inicio`). A mesma importação nunca grava duas vezes o
@@ -20,8 +20,8 @@ mesmo item e campo (`UniqueConstraint`).
 Em seguida, ainda na transação: `compras.classificacao.registrar(exercicio, importacao)`:
 - calcula a situação de todos os pedidos do exercício com `situacao.py` (mesmas fotos da lista);
 - compara com a última `ClassificacaoPedido` de cada pedido;
-- grava só as diferentes (`MUDOU`; `CONFIRMADA` e `REVISTA` quando a anterior é `concluido_deduzido` e a
-  nova vem da posição completa, PR 4); grava `INICIAL` para todo pedido que ainda não tem classificação (todos na primeira execução e, depois, cada pedido novo).
+- grava só as diferentes (`MUDOU`; `CONFIRMADA` e `REVISTA` quando a anterior é `concluido_deduzido` e o
+  exercício está no modo completo, PR 4; no filtrado, a volta a Com saldo é `MUDOU`); grava `INICIAL` para todo pedido que ainda não tem classificação (todos na primeira execução e, depois, cada pedido novo).
 
 ## PR 2 — recebimentos
 
@@ -29,7 +29,7 @@ Em seguida, ainda na transação: `compras.classificacao.registrar(exercicio, im
 `resolver_recebimento` gravam `AlteracaoRecebimento` na transação e depois da trava que já fazem.
 
 `resolver_recebimento` (`e_esta`, `liberar`, `cancelar`), `cancelar_recebimento` e `ligar_a_mao` chamam,
-logo depois de travar o pedido e antes de mudar o recebimento, `compras.classificacao.garantir_inicial(pedido)`
+logo depois de travar o pedido e antes de mudar o recebimento, `compras.classificacao.garantir_inicial(pedido, recebimento)` (o recebimento é a causa gravada: a `CheckConstraint` exige uma)
 (grava `INICIAL` com a situação de antes, se o pedido ainda não tem classificação) e, no fim da transação,
 `compras.classificacao.registrar_pedido(pedido, recebimento)`:
 recalcula a situação desse pedido e grava `ClassificacaoPedido(tipo=MUDOU, recebimento=...)` só se ela
