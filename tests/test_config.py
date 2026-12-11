@@ -204,6 +204,13 @@ def test_admin_de_usuarios_fala_em_matricula(admin_client):
 ATRAS_DO_APACHE = """
 import django
 django.setup()
+from django.conf import settings
+# O teste é do redirecionamento, não dos estáticos: sem isto, a página quebraria (500) à procura
+# do manifesto, que só existe depois de um collectstatic.
+settings.STORAGES = {
+    **settings.STORAGES,
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
 from waitress.proxy_headers import proxy_headers_middleware
 from config.wsgi import application
 
