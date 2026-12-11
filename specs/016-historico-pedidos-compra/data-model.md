@@ -80,7 +80,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `situacao` | código de `Situacao` | |
 | `origem` | `scpi`/`deduzida` | |
 | `anterior` | código, vazio na inicial | |
-| `tipo` | `INICIAL` (pedido sem classificação anterior, na primeira execução ou ao aparecer depois), `MUDOU`, `CONFIRMADA` (deduzida → concluído pelo SCPI), `REVISTA` (deduzida → outra) | |
+| `tipo` | `INICIAL` (pedido sem classificação anterior: na primeira execução, ao aparecer depois ou, por `garantir_inicial`, antes de um serviço de recebimento mudá-lo), `MUDOU`, `CONFIRMADA` (deduzida → concluído pelo SCPI), `REVISTA` (deduzida → outra) | |
 
 Índice `(pedido, momento, id)`. A última por pedido é a referência da comparação (R10).
 
@@ -93,7 +93,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `versao` | inteiro | a versão gravada pela alteração |
 | `momento` | DateTime | |
 | `autor` | FK usuário, `PROTECT`, nulo | nulo só no `legado` |
-| `legado` | booleano | criado pela migration `compras/0010` a partir do `alterado_em` existente (passo de dados depois do esquema); o código nunca grava `legado=True` |
+| `legado` | booleano | criado pela migration `compras/0010` a partir do `alterado_em` existente (passo de dados depois do esquema), com `tipo=CANCELADO` no recebimento cancelado e `ALTERADO` nos demais; o código nunca grava `legado=True` |
 | `tipo` | `ALTERADO`, `CANCELADO` | |
 | `motivo` | texto curto | o do cancelamento |
 

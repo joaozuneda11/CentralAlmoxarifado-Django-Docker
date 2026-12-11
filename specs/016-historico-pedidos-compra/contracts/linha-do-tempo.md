@@ -17,9 +17,9 @@ Cada fonte vira `historico.Evento(data, hora | None, tipo, id, texto, detalhe, l
 | `excluido` | "Excluído do SCPI" (PR 4) |
 | `classificacao` | "Situação: Com saldo → Conclusão deduzida"; "Conclusão confirmada pelo SCPI"; "Classificação revista: Conclusão deduzida → Situação final não confirmada" |
 | `preparado` | "RC-0042 preparado por Fulano (NF 1234)" |
-| `alterado` | "RC-0042 alterado (versão 3)"; no legado, "RC-0042: última alteração em dd/mm, anterior ao histórico" (da `AlteracaoRecebimento` `legado=True` que a migration `compras/0010` cria com o `alterado_em` de cada recebimento já alterado, antes que uma edição nova o sobrescreva) |
+| `alterado` | "RC-0042 alterado (versão 3)"; no legado, "RC-0042: última alteração em dd/mm, anterior ao histórico" (da `AlteracaoRecebimento` `legado=True` que a migration `compras/0010` cria com o `alterado_em` de cada recebimento já alterado e não cancelado, antes que uma edição nova o sobrescreva; no cancelado, o registro legado é `CANCELADO` e vira só o evento `cancelado`, nunca uma edição) |
 | `cancelado` | "RC-0042 cancelado: motivo"; no legado, com o `alterado_em` (o cancelamento grava esse campo e é sempre a última alteração) e a marca "registro anterior ao histórico" |
-| `tentativa` | "RC-0042 lançado pelo robô, requisição 003588/26" / "em verificação" / "com erro" / "liberado" |
+| `tentativa` | "RC-0042 lançado pelo robô, requisição 003588/26" / "em verificação" / "com erro" / "liberado"; a tentativa `LANCADA` de um recebimento com `via=MANUAL` (resolvida pelo `ligar_a_mao`) não gera "lançado pelo robô": mostra só o "em verificação" de antes, e o lançamento é o evento `lancado_manual` |
 | `lancado_manual` | "RC-0042 ligado à requisição 003588/26 à mão" — do `Recebimento.lancado_em` com `via=MANUAL`, com ou sem `TentativaEntrada` (o `ligar_a_mao` não cria tentativa); a identidade é o recebimento |
 | `conferencia` | "Conferência: Comprovado" (a primeira conclusiva e cada mudança) |
 | `fora` | "Entrada fora do Central: requisição 003601/26, NF 5678" (só a data) |

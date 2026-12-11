@@ -23,8 +23,8 @@ em SQL para filtrar (ver R2).
 
 **Decisão**: os filtros cuja condição é barata continuam em SQL (Com saldo = a consulta de hoje; Com
 recebimento aberto; Travados). Para Concluídos, Anulados ou excluídos, Outras e Todos, o SQL pré-seleciona
-os candidatos (para Concluídos, Anulados ou excluídos e Outras: ausentes, ou presentes sem item `Q` com
-saldo; para **Todos**: todos os pedidos do exercício e do termo, inclusive os com saldo), a página calcula a situação de **todos os
+os candidatos (para Concluídos, Anulados ou excluídos e Outras: ausentes, ou presentes sem item `Q` **presente** com
+saldo (o item ausente guarda o último saldo e não conta); para **Todos**: todos os pedidos do exercício e do termo, inclusive os com saldo), a página calcula a situação de **todos os
 candidatos do exercício** com `fotos_dos_pedidos` e filtra em Python antes de paginar. Um teste confere
 que a pré-seleção nunca descarta um pedido que a regra pura classificaria no filtro.
 
@@ -134,7 +134,9 @@ grava a classificação de todos como ponto de partida (marcada como inicial, se
   importação: `resolver_recebimento` (`e_esta`, `liberar`, `cancelar`), `cancelar_recebimento` e
   `ligar_a_mao`. Elas chamam `compras.classificacao.registrar_pedido(pedido, recebimento)` com o pedido
   já travado (`select_for_update`), que compara e grava uma linha só se a situação mudou, com a FK
-  `recebimento` preenchida.
+  `recebimento` preenchida. Antes de alterar o recebimento, a mesma operação chama
+  `classificacao.garantir_inicial(pedido)`: o pedido sem nenhuma classificação recebe a `INICIAL` com a
+  situação de antes da alteração, para a comparação de depois ter a anterior.
 
 O robô de entradas (`scpi/lancamento_entradas.py`, Princípio III) não muda: ele só lança em pedido
 presente na importação, e o pedido presente com item disponível é Com saldo antes e depois do lançamento;
@@ -181,7 +183,8 @@ conhecidos presentes** (nenhum com `ausente_desde`) com `saldo_scpi == 0` e nenh
 aberta não muda. A revisita: `compras.conciliacao.revisitar_pendentes(exercicio)` chamada no fim de cada
 importação aceita (fora da transação dela, sob a trava da conciliação de entradas), percorre as
 `RequisicaoEntradaOficial` ainda retidas, sem ligação, com `pedido_numero` cujo pedido agora existe, e as
-passa por `_entrada_de_fora` com a extração de origem. A limpeza de 60 dias não muda. A requisição é
+passa por `_entrada_de_fora` com a extração de origem, **depois do mesmo filtro do marco** que a conciliação
+aplica (`consultas.marco`: a requisição com número até o marco nunca é revisitada, porque já está na base). A limpeza de 60 dias não muda. A requisição é
 registrada uma vez (a `EntradaForaDoCentral` já é única por requisição).
 
 **Ponto de atenção**: no modo filtrado a última posição de um pedido zerado quase nunca é "presente e
