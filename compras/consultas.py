@@ -46,15 +46,17 @@ def ultima_importacao_pedidos(exercicio: int | None = None) -> Importacao | None
 def posicoes_antes(exercicio: int, sumicos: dict[int, object]) -> dict[int, object]:
     """A data da última posição de quem sumiu (spec 016, FR-007): para cada importação que marcou
     um item ausente ({id da importação → início}), o início da última importação de pedidos
-    bem-sucedida do exercício antes dela, que é a dos números preservados. Sem nenhuma, fica de
-    fora."""
+    bem-sucedida do exercício antes dela, que é a dos números preservados. Sem nenhuma, ou se a
+    anterior não registrou o exercício, fica de fora."""
     importacoes = Importacao.objects.filter(
         tipo=Importacao.Tipo.PEDIDOS_COMPRA, situacao=Importacao.Situacao.SUCESSO
     ).filter(Q(exercicio=exercicio) | Q(exercicio__isnull=True))
     posicoes = {}
     for pk, inicio in sumicos.items():
         anterior = importacoes.filter(inicio__lt=inicio).order_by("-inicio").first()
-        if anterior is not None:
+        # A de antes do registro do exercício (sem ele) pode ser de outro ano: sem a
+        # correspondência provada, a data fica de fora.
+        if anterior is not None and anterior.exercicio is not None:
             posicoes[pk] = anterior.inicio
     return posicoes
 

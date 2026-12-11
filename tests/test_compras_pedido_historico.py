@@ -152,6 +152,31 @@ def test_item_ausente_mostra_a_data_da_posicao_dos_seus_numeros(client, logado):
     assert f"os números são os da última posição, de {data}" in resposta.text
 
 
+def test_item_ausente_sem_exercicio_na_posicao_anterior_fica_sem_data(client, logado):
+    from catalogo.models import Importacao
+
+    pedido = pedido_padrao()
+    posicao = pedido.atualizado_por
+    # Uma importação de antes do registro do exercício, depois da do pedido: pode ser de outro ano.
+    Importacao.objects.create(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+        situacao=Importacao.Situacao.SUCESSO,
+        inicio=posicao.inicio + timedelta(days=1),
+        exercicio=None,
+    )
+    sumico = Importacao.objects.create(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+        situacao=Importacao.Situacao.SUCESSO,
+        inicio=posicao.inicio + timedelta(days=2),
+        exercicio=posicao.exercicio,
+    )
+    item = item_do_pedido(pedido, 2)
+    item.ausente_desde = sumico
+    item.save()
+    itens = {d["item"].item: d for d in _pagina(client, pedido).context["itens"]}
+    assert itens[2]["posicao_em"] is None
+
+
 def test_item_por_valor_aparece_com_os_valores_do_scpi(client, logado):
     pedido = importar_pedido(
         [
