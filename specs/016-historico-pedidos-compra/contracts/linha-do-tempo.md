@@ -18,7 +18,7 @@ Cada fonte vira `historico.Evento(data, hora | None, tipo, id, texto, detalhe, l
 | `classificacao` | "Situação: Com saldo → Conclusão deduzida"; "Conclusão confirmada pelo SCPI"; "Classificação revista: Conclusão deduzida → Situação final não confirmada" |
 | `preparado` | "RC-0042 preparado por Fulano (NF 1234)" |
 | `alterado` | "RC-0042 alterado (versão 3)"; no legado, "RC-0042: última alteração em dd/mm" |
-| `cancelado` | "RC-0042 cancelado: motivo"; no legado, sem hora |
+| `cancelado` | "RC-0042 cancelado: motivo"; no legado, com o `alterado_em` (o cancelamento grava esse campo e é sempre a última alteração) e a marca "registro anterior ao histórico" |
 | `tentativa` | "RC-0042 lançado pelo robô, requisição 003588/26" / "em verificação" / "com erro" / "liberado" |
 | `conferencia` | "Conferência: Comprovado" (a primeira conclusiva e cada mudança) |
 | `fora` | "Entrada fora do Central: requisição 003601/26, NF 5678" (só a data) |
@@ -30,7 +30,7 @@ Nomes de pessoas: só o usuário do Central que fez a ação, como hoje no receb
 
 Do mais recente para o mais antigo, pela chave `(data, so_data, hora, ordem_do_tipo, id)` decrescente:
 
-- `data` é a data local; o evento só com data (`fora`, `cancelado` do legado) tem `so_data = 1` (os com hora, 0) e é
+- `data` é a data local; o evento só com data (`fora`) tem `so_data = 1` (os com hora, 0) e é
   tratado como **do fim do dia**: aparece acima dos eventos com hora do mesmo dia;
 - `ordem_do_tipo` é fixa (a ordem da tabela acima, do último para o primeiro), para empates exatos;
 - `id` é o da linha de origem.

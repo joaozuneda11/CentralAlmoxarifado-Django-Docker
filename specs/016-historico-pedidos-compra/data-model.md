@@ -65,7 +65,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `item` | FK nula, `PROTECT` | preenchido em item ausente/voltou |
 | `importacao` | FK `Importacao`, `PROTECT` | |
 | `momento` | DateTime | início da importação |
-| `tipo` | choices `SAIU`, `VOLTOU`, `ITEM_AUSENTE`, `ITEM_VOLTOU`, `EXCLUIDO` (PR 4) | |
+| `tipo` | choices `SAIU`, `VOLTOU`, `ITEM_AUSENTE`, `ITEM_VOLTOU`, `EXCLUIDO` (todos já no PR 2; o `EXCLUIDO` só é gravado a partir do PR 4, sem migration nova) | |
 
 Índice `(pedido, momento, id)`.
 
@@ -75,7 +75,8 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 |---|---|---|
 | `pedido` | FK, `PROTECT` | |
 | `momento` | DateTime | |
-| `importacao` | FK nula `Importacao`, `PROTECT` | a que causou |
+| `importacao` | FK nula `Importacao`, `PROTECT` | a que causou, quando a causa é uma importação |
+| `recebimento` | FK nula `Recebimento`, `PROTECT` | o que causou, quando a causa é um serviço de recebimento (R10); exatamente um dos dois é preenchido (`CheckConstraint`) |
 | `situacao` | código de `Situacao` | |
 | `origem` | `scpi`/`deduzida` | |
 | `anterior` | código, vazio na inicial | |

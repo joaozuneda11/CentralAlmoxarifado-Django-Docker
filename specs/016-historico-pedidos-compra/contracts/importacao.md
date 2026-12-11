@@ -26,8 +26,13 @@ Em seguida, ainda na transação: `compras.classificacao.registrar(exercicio, im
 ## PR 2 — recebimentos
 
 `compras.servicos.editar_recebimento`, `cancelar_recebimento` e a ação `cancelar` de
-`resolver_recebimento` gravam `AlteracaoRecebimento` na transação e depois da trava que já fazem. Nada
-mais muda nesses serviços.
+`resolver_recebimento` gravam `AlteracaoRecebimento` na transação e depois da trava que já fazem.
+
+`resolver_recebimento` (`e_esta`, `liberar`, `cancelar`), `cancelar_recebimento` e `ligar_a_mao` chamam,
+no fim da transação e com o pedido travado, `compras.classificacao.registrar_pedido(pedido, recebimento)`:
+recalcula a situação desse pedido e grava `ClassificacaoPedido(tipo=MUDOU, recebimento=...)` só se ela
+mudou (na prática, só no pedido ausente da importação). Nada mais muda nesses serviços, e o robô de
+entradas não chama a classificação.
 
 ## PR 3 — esboço
 

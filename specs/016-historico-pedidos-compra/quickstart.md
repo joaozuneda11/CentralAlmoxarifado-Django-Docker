@@ -66,8 +66,14 @@ que o do fim do exercício e o pedido de 5.000 eventos:
 - aprovar se cada uma tiver p95 ≤ 2,0 s, sem erro, e sem perder nem duplicar pedidos ou eventos;
 - registrar o resultado na descrição do PR (ambiente, volume, p50, p95, máximo).
 
-O script de carga fica fora do repositório (ou em `scripts/`, sem dados reais); nenhum teste da suíte
-mede tempo.
+Ferramentas (T052, T053): `scripts/carga_historico.py` gera numa cópia o volume do fim do exercício e o
+pedido de 5.000 eventos sintéticos (nunca dados reais) e `scripts/medir_compras.py` faz o aquecimento, os
+5 clientes e o p50/p95/máximo por operação. Ficam em `scripts/`, fora da suíte; nenhum teste mede tempo.
+
+**Duração da importação (PR 2)**: na mesma cópia, rode `importar_pedidos_compra --arquivo <csv sintético>`
+antes e depois do PR 2 e registre a diferença no PR (a classificação de todo o exercício roda na
+transação da importação). Se o aumento passar de 1 minuto, a classificação passa a calcular só os pedidos
+que a importação tocou e os sem classificação.
 
 ## 5. Aprovação do 07.13 sem filtro (P6, antes do PR 4)
 

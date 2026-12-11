@@ -64,7 +64,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 - [ ] T006 [P] Testes por tabela de `situacao_completa` (as 8 regras na ordem, misto com sufixo, outro exercício como indicação) em `tests/test_compras_situacao.py`
 - [ ] T007 `FotoItem`, `FotoPedido`, `Situacao`, `situacao_filtrada`, `situacao_completa` e `ROTULOS` em `compras/situacao.py` (puro, sem ORM; data-model "Situação")
 - [ ] T008 `consultas.fotos_dos_pedidos(ids, agora)` com poucas consultas (itens, somas de `ItemRecebimento` de `LANCADO` por `item_id`, abertos, travas, última importação) e `consultas.modo_do_exercicio(exercicio)` (sempre `filtrado` até o PR 4, R12) em `compras/consultas.py`
-- [ ] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; teste que compara, num cenário com todos os subestados, o resultado antes e depois em `tests/test_compras_lista.py`
+- [ ] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; antes da troca, fixar num teste o resultado esperado de cada subestado (`disponivel`, `travado`, `precisa_conferencia`, sem item disponível) com a implementação atual, e manter o teste verde depois, em `tests/test_compras_lista.py`
 - [ ] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e a migration `compras/0009_indices_nf.py`
 
 **Checkpoint**: `pytest tests/test_compras_situacao.py tests/test_compras_lista.py` verde; `makemigrations --check` limpo.
@@ -79,13 +79,15 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 
 ### Testes
 
-- [ ] T011 [P] [US1] Filtro padrão igual ao de hoje (SC-006) e US1.2 em `tests/test_compras_lista.py`
-- [ ] T012 [P] [US1] Filtros `concluidos`, `anulados` (vazio com o aviso no modo filtrado), `outras` e `todos`; `aberto` e `travados` em qualquer situação (US1.1, US1.9, US1.11) em `tests/test_compras_lista.py`
-- [ ] T013 [P] [US1] Concordância: a pré-seleção em SQL nunca descarta um pedido que a regra pura põe no filtro (R2), com cenários de cada situação, em `tests/test_compras_lista.py`
-- [ ] T014 [P] [US1] Busca por NF: `001234` e `1234` casam, `12345` não; recebimento cancelado casa; entrada de fora casa, sem NF não; mesma NF em dois fornecedores dá dois pedidos, uma vez cada (US1.3–US1.5) em `tests/test_compras_lista.py`
-- [ ] T015 [P] [US1] Exercício: padrão o corrente, `todos` com o mesmo número em dois anos, valor inválido volta ao corrente; `compras:receber` recusa pedido de exercício anterior (US1.7, US1.8, FR-013) em `tests/test_compras_lista.py`
-- [ ] T016 [P] [US1] Resultado vazio com a contagem e o link com `q`, `exercicio` e `filtro=todos`; sem nenhum em Todos, o link "Procurar em todos os exercícios" (US1.6, FR-004) em `tests/test_compras_lista.py`
-- [ ] T017 [P] [US1] Última entrega: maior data entre `LANCADO` e externas (inclusive ambíguas), "Sem entrega identificada" (US1.10) em `tests/test_compras_lista.py`
+No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
+
+- [ ] T011 [US1] Filtro padrão igual ao de hoje (SC-006) e US1.2 em `tests/test_compras_lista.py`
+- [ ] T012 [US1] Filtros `concluidos`, `anulados` (vazio com o aviso no modo filtrado), `outras` e `todos`; `aberto` e `travados` em qualquer situação (US1.1, US1.9, US1.11) em `tests/test_compras_lista.py`
+- [ ] T013 [US1] Concordância: a pré-seleção em SQL nunca descarta um pedido que a regra pura põe no filtro (R2), com cenários de cada situação, em `tests/test_compras_lista.py`
+- [ ] T014 [US1] Busca por NF: `001234` e `1234` casam, `12345` não; recebimento cancelado casa; entrada de fora casa, sem NF não; mesma NF em dois fornecedores dá dois pedidos, uma vez cada (US1.3–US1.5) em `tests/test_compras_lista.py`
+- [ ] T015 [US1] Exercício: padrão o corrente, `todos` com o mesmo número em dois anos, valor inválido volta ao corrente; `compras:receber` recusa pedido de exercício anterior (US1.7, US1.8, FR-013) em `tests/test_compras_lista.py`
+- [ ] T016 [US1] Resultado vazio com a contagem e o link com `q`, `exercicio` e `filtro=todos`; sem nenhum em Todos, o link "Procurar em todos os exercícios" (US1.6, FR-004) em `tests/test_compras_lista.py`
+- [ ] T017 [US1] Última entrega: maior data entre `LANCADO` e externas (inclusive ambíguas), "Sem entrega identificada" (US1.10) em `tests/test_compras_lista.py`
 
 ### Implementação
 
@@ -118,7 +120,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 - [ ] T028 [US2] View `pedido` com as linhas de FR-007 (situação, resumo por item, estoque) em `compras/views.py`
 - [ ] T029 [US2] Tabela de itens nova, quadro Entregas e diferenças em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_entregas.html`
 
-**Checkpoint**: passo 2 da [quickstart](quickstart.md#2-página-do-pedido-pr-1). Medição de P7 das três operações da lista e da abertura do pedido (quickstart, seção 4) registrada no PR 1.
+**Checkpoint**: passo 2 da [quickstart](quickstart.md#2-página-do-pedido-pr-1). Medição de P7 (com T052 e T053) das três operações da lista e da abertura do pedido (quickstart, seção 4) registrada no PR 1.
 
 ---
 
@@ -131,17 +133,19 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 ### Testes
 
 - [ ] T030 [P] [US3] Importação: posição inicial uma vez por item; mudança por campo com antes e depois; mesma importação repetida sem evento; corte de 20% e leitura inválida sem nenhum registro; saída e volta do pedido e do item; `criado_por` (US3.1–US3.3) em `tests/test_compras_registros.py`
-- [ ] T031 [P] [US3] Classificação: `INICIAL` na primeira; `MUDOU` de Com saldo para Conclusão deduzida e de volta (US1.11); nada quando não muda (US3.5) em `tests/test_compras_registros.py`
+- [ ] T031 [P] [US3] Classificação: `INICIAL` na primeira; `MUDOU` de Com saldo para Conclusão deduzida e de volta (US1.11); nada quando não muda (US3.5); num pedido ausente, "É esta", liberar, cancelar e `ligar_a_mao` reclassificam na hora com o `recebimento` preenchido, e o robô de entradas não grava classificação (FR-015) em `tests/test_compras_registros.py`
 - [ ] T032 [P] [US3] `AlteracaoRecebimento` em duas edições e no cancelamento comum e no do `resolver_recebimento`; o reenvio igual não grava duas vezes (US3.4) em `tests/test_compras_registros.py`
 - [ ] T033 [P] [US3] Testes puros de `historico.py`: chave de ordem com evento só com data no topo do dia, empates por `ordem_do_tipo` e `id`, 100 sem botão, 101 com bloco de 1, 5.000 sem perda nem repetição (US3.7, US3.8) em `tests/test_compras_linha_do_tempo.py`
-- [ ] T034 [P] [US3] Rota `compras:pedido_historico`: permissão, cursor assinado, cursor inválido 400, pedido legado com o início da cobertura (US3.6, FR-019) em `tests/test_compras_linha_do_tempo.py`
+- [ ] T034 [P] [US3] Rota `compras:pedido_historico`: com e sem a permissão (FR-028), cursor assinado, cursor inválido 400, pedido legado com o início da cobertura (US3.6, FR-019) em `tests/test_compras_linha_do_tempo.py`
+- [ ] T054 [P] [US3] Cada fonte da tabela "Fontes dos eventos" aparece na linha do tempo com o texto do contrato: visto, posição inicial, mudança, saiu/voltou, item ausente, classificação, preparado, alterado, cancelado, tentativa (lançado, em verificação, erro, liberado), conferência, entrada de fora, trava e destrava (FR-016) em `tests/test_compras_linha_do_tempo.py`
+- [ ] T055 [P] [US3] Recebimento legado: só a última alteração, marcada como tal; cancelado com o `alterado_em`; sem eventos inventados (FR-019) em `tests/test_compras_linha_do_tempo.py`
 
 ### Implementação
 
-- [ ] T035 [US3] Modelos `MudancaItemPedido`, `TransicaoPedido`, `ClassificacaoPedido`, `AlteracaoRecebimento` e `PedidoCompra.criado_por` (data-model) e a migration `compras/0010_linha_do_tempo.py`; admin só leitura em `compras/models.py` e `compras/admin.py`
+- [ ] T035 [US3] Modelos `MudancaItemPedido`, `TransicaoPedido` (com o `EXCLUIDO` já nos `choices`), `ClassificacaoPedido` (FK `importacao` ou `recebimento`, `CheckConstraint`), `AlteracaoRecebimento` e `PedidoCompra.criado_por` (data-model) e a migration `compras/0010_linha_do_tempo.py`; admin só leitura em `compras/models.py` e `compras/admin.py`
 - [ ] T036 [US3] Gravação das mudanças, transições e `criado_por` na importação, na transação de `scpi.execucao.executar` em `compras/importacao.py`
-- [ ] T037 [US3] `compras/classificacao.py` (`registrar(exercicio, importacao)`, R10) chamado no fim da importação aceita
-- [ ] T038 [US3] `AlteracaoRecebimento` em `editar_recebimento`, `cancelar_recebimento` e `resolver_recebimento` (`cancelar`) em `compras/servicos.py`
+- [ ] T037 [US3] `compras/classificacao.py` (`registrar(exercicio, importacao)` e `registrar_pedido(pedido, recebimento)`, R10) chamado no fim da importação aceita
+- [ ] T038 [US3] `AlteracaoRecebimento` em `editar_recebimento`, `cancelar_recebimento` e `resolver_recebimento` (`cancelar`); `registrar_pedido` em `resolver_recebimento`, `cancelar_recebimento` e `ligar_a_mao`, com o pedido travado, em `compras/servicos.py`
 - [ ] T039 [US3] `Evento`, `chave`, `cortar` e cursor em `compras/historico.py` (puro, R11); `consultas.eventos_do_pedido(pedido, antes=None)` com `LIMIT 101` por fonte em `compras/consultas.py`
 - [ ] T040 [US3] Rota `compras:pedido_historico` em `compras/urls.py` e `compras/views.py`; a regra em `contas/acesso.py` (`REGRAS_POR_ROTA`)
 - [ ] T041 [US3] Seção Linha do tempo e o bloco HTMX em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_linha_do_tempo.html`
@@ -166,7 +170,7 @@ Detalhar depois que o PR 2 entrar ([contracts/importacao.md](contracts/importaca
 Só começa com os dois registros de P6 ([quickstart](quickstart.md#5-aprovação-do-0713-sem-filtro-p6-antes-do-pr-4)). Se P6 falhar, esta fase não acontece.
 
 - [ ] T046 [US4] `baixar_pedidos_compra(com_saldo=False)` em `scpi/relatorios.py` (exercitado só à mão, `--dry-run` não se aplica)
-- [ ] T047 [US4] `completa=True` na extração automática; `TransicaoPedido.EXCLUIDO` pela prova de exclusão; `modo_do_exercicio` passa a `completo`
+- [ ] T047 [US4] `completa=True` na extração automática; o corte de F12 sem contar pedido ou item que volta (FR-022) e a fonte nunca o 01.08.03 nem gravação no SCPI (FR-023); `TransicaoPedido.EXCLUIDO` pela prova de exclusão; `modo_do_exercicio` passa a `completo`
 - [ ] T048 [US4] Classificação `CONFIRMADA` e `REVISTA` e testes da US4 (12 cenários) e SC-003
 
 ---
@@ -176,6 +180,8 @@ Só começa com os dois registros de P6 ([quickstart](quickstart.md#5-aprovaçã
 - [ ] T049 [P] `CLAUDE.md`: o parágrafo de compras ganha a situação calculada, os filtros, a busca por NF e (PR 2) a linha do tempo e os registros só de inserção
 - [ ] T050 [P] Revisão visual com `scripts/capturar_telas.py` da lista e do pedido (fora da suíte)
 - [ ] T051 Portões completos (`pytest`, `ruff`, `makemigrations --check`) e a medição de P7 descrita no PR
+- [ ] T052 [P] `scripts/carga_historico.py` (PR 1, completado no PR 2): gera numa cópia de desenvolvimento o volume do fim do exercício, NFs repetidas entre fornecedores e um pedido com 5.000 eventos sintéticos; recusa rodar com `DEBUG=0`
+- [ ] T053 [P] `scripts/medir_compras.py` (PR 1): sessão autenticada, aquecimento, 5 clientes, ≥ 100 respostas por operação, p50/p95/máximo e a conferência de que nenhum pedido ou evento se perde ou repete (SC-007)
 
 ---
 
@@ -188,8 +194,7 @@ Só começa com os dois registros de P6 ([quickstart](quickstart.md#5-aprovaçã
 
 ### Parallel Opportunities
 
-- T005 e T006; T011–T017 (o mesmo arquivo de teste, mas casos independentes: escreva-os em blocos);
-  T023–T025; T030–T034.
+- T005 e T006; T023–T025; T030–T034, T054 e T055 (arquivos de teste diferentes por grupo); T052 e T053.
 - T026 (puro) em paralelo com T018–T021.
 
 ## Implementation Strategy

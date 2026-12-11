@@ -34,7 +34,7 @@ nenhuma dependência nova
 - PR 1: `compras/0009` (índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf`);
 - PR 2: `compras/0010` (`PedidoCompra.criado_por` e os quatro registros da linha do tempo);
 - PR 3: `compras/0011` (`EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos`);
-- PR 4: talvez nenhuma (o `EXCLUIDO` é um `choice`, o que exige uma migration de `choices`).
+- PR 4: nenhuma prevista (o `EXCLUIDO` já entra nos `choices` do PR 2).
 
 **Testing**: pytest contra MySQL/MariaDB (`config.settings_test`), sem navegador:
 - tabelas de casos para `compras/situacao.py`, `compras/entregas.py` e `compras/historico.py` (puros);
@@ -82,7 +82,7 @@ entradas). Nenhuma emenda é necessária.
 | Princípio | Verificação | Situação |
 |---|---|---|
 | I. Regras puras | Situação (matriz de P1 e regra de P2), entregas e atribuição por item, ordem e paginação da linha do tempo ficam em módulos puros, sem ORM, testados por tabela (R1, R8, R11). Quantidades em `Decimal`; códigos por `norm_u`. | Passa |
-| II. Uma porta de gravação | Os recebimentos continuam gravados só por `compras/servicos.py`; a `AlteracaoRecebimento` entra nas mesmas transações. Os registros da importação são gravados por `compras/importacao.py` dentro da transação de `scpi.execucao.executar`. A classificação (`compras/classificacao.py`) é chamada só pela importação. Nenhuma view grava. | Passa |
+| II. Uma porta de gravação | Os recebimentos continuam gravados só por `compras/servicos.py`; a `AlteracaoRecebimento` e a reclassificação do pedido entram nas mesmas transações. Os registros da importação são gravados por `compras/importacao.py` dentro da transação de `scpi.execucao.executar`. A classificação (`compras/classificacao.py`) é chamada só pela importação e por `servicos` (R10). Nenhuma view grava. | Passa |
 | III. Nunca lançar duas vezes | O robô de entradas e o de saídas não mudam. A classificação não é gravada no lançamento (R10). D5 (PR 3) só deixa de criar reserva e trava num caso estreito e nunca libera um recebimento em verificação. | Passa |
 | IV. Dados importados não se perdem | Os registros novos são só de inserção; importação rejeitada não publica nada (mesma transação). O corte de F12 continua. No PR 4, a exclusão só é provada por duas importações completas homologadas; o CSV à mão nunca prova exclusão. | Passa |
 | V. Testes no banco real, sem navegador | Tudo por pytest no MariaDB; o 07.13 sem filtro só pelo protocolo de P6, feito à mão. | Passa |
@@ -130,7 +130,7 @@ compras/
 ├── situacao.py          # novo, puro: FotoPedido → Situacao (situacao_filtrada, situacao_completa)
 ├── entregas.py          # novo, puro: Entregas, ResumoItem, DiferencaCodigo
 ├── historico.py         # novo, puro: Evento, ordenar, cortar em blocos, cursor
-├── classificacao.py     # novo (PR 2): registrar(exercicio, importacao)
+├── classificacao.py     # novo (PR 2): registrar(exercicio, importacao), registrar_pedido(pedido, recebimento)
 ├── consultas.py         # + fotos_dos_pedidos, estoque_dos_itens, entregas_do_pedido,
 │                        #   ultima_entrega, eventos_do_pedido, modo_do_exercicio, filtros da lista
 ├── importacao.py        # + MudancaItemPedido, TransicaoPedido, criado_por (PR 2)
@@ -208,12 +208,14 @@ As mesmas da spec 014:
   - a importação grava a posição inicial, as mudanças por campo, as transições e o `criado_por` (R9);
   - `compras/classificacao.py` chamado no fim da importação aceita, na transação dela (R10);
   - `servicos` grava `AlteracaoRecebimento` em editar, cancelar e no `cancelar` de
-    `resolver_recebimento`;
+    `resolver_recebimento`, e reclassifica o pedido ausente em `resolver_recebimento`,
+    `cancelar_recebimento` e `ligar_a_mao` (`classificacao.registrar_pedido`, R10);
   - `compras/historico.py` e a seção Linha do tempo do pedido, com o bloco de 100 e a rota
     `compras:pedido_historico` (R11), o início da cobertura no legado (FR-019).
 - **Não muda**: o robô; a ordem das gravações de `servicos` (só acrescenta a linha de auditoria).
 - **Pronto quando**: a US3 passa; a importação repetida não gera evento; a rejeitada não publica nada; a
-  medição de P7 das duas operações da linha do tempo foi feita com 5.000 eventos sintéticos numa cópia.
+  medição de P7 das duas operações da linha do tempo foi feita com 5.000 eventos sintéticos numa cópia; o
+  aumento da duração da importação de pedidos pela classificação foi medido (quickstart, seção 4).
 
 #### PR 3. Entrada de fora em pedido zerado e marca de importação (esboço)
 

@@ -119,23 +119,30 @@ Princípio VI e sem o "posição inicial".
 
 ## R10. Quando a classificação é gravada (PR 2)
 
-**Decisão**: depois de cada importação de pedidos **aceita**, ainda na transação dela,
+**Decisão**: a classificação é gravada em dois pontos, sempre na transação da operação que a causa
+(FR-015):
+- depois de cada importação de pedidos **aceita**, ainda na transação dela,
 `compras.classificacao.registrar(exercicio, importacao)` calcula a situação de todos os pedidos do
 exercício (R1) e compara com a última `ClassificacaoPedido` de cada um; grava só as diferentes, com
 anterior, nova, origem e importação. "Conclusão confirmada pelo SCPI" e "Classificação revista" são
 casos dessa comparação (de `deduzida` para uma situação da posição completa). Na primeira execução,
 grava a classificação de todos como ponto de partida (marcada como inicial, sem "anterior").
 
-Não há gravação no lançamento do robô nem na conciliação: no modo filtrado a conclusão deduzida só muda
-quando o pedido sai ou volta da importação (o recebimento só é preparado em pedido presente), e no modo
-completo a situação vem da posição. O robô de entradas (`scpi/lancamento_entradas.py`, Princípio III)
-não muda.
+- depois de cada operação de `compras/servicos.py` que muda um recebimento de um pedido **ausente** da
+  importação: `resolver_recebimento` (`e_esta`, `liberar`, `cancelar`), `cancelar_recebimento` e
+  `ligar_a_mao`. Elas chamam `compras.classificacao.registrar_pedido(pedido, recebimento)` com o pedido
+  já travado (`select_for_update`), que compara e grava uma linha só se a situação mudou, com a FK
+  `recebimento` preenchida.
 
-**Motivo**: FR-015 sem tocar no robô; uma só chamada, na transação que muda a causa.
+O robô de entradas (`scpi/lancamento_entradas.py`, Princípio III) não muda: ele só lança em pedido
+presente na importação, e o pedido presente com item disponível é Com saldo antes e depois do lançamento;
+a mudança de posição só chega com a importação seguinte, que classifica. A conciliação também não grava
+classificação: a entrada de fora não entra na regra de P2.
 
-**Risco**: um recebimento ligado por "É esta" num pedido que já saiu da importação não reclassifica até a
-importação seguinte (no máximo um dia). Aceito e documentado na tela ("classificação da importação de
-dd/mm").
+**Motivo**: FR-015 inteira (importação **ou** recebimento), sem tocar no robô, sempre pela porta única
+(Princípio II).
+
+**Alternativas**: só na importação, com até um dia de atraso: descartada, contraria a FR-015.
 
 ## R11. Montagem e paginação da linha do tempo (PR 2)
 
