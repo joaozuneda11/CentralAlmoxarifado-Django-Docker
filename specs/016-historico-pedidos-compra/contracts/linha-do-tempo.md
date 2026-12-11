@@ -17,9 +17,10 @@ Cada fonte vira `historico.Evento(data, hora | None, tipo, id, texto, detalhe, l
 | `excluido` | "Excluído do SCPI" (PR 4) |
 | `classificacao` | "Situação: Com saldo → Conclusão deduzida"; "Conclusão confirmada pelo SCPI"; "Classificação revista: Conclusão deduzida → Situação final não confirmada" |
 | `preparado` | "RC-0042 preparado por Fulano (NF 1234)" |
-| `alterado` | "RC-0042 alterado (versão 3)"; no legado, "RC-0042: última alteração em dd/mm" |
+| `alterado` | "RC-0042 alterado (versão 3)"; no legado, "RC-0042: última alteração em dd/mm, anterior ao histórico" (da `AlteracaoRecebimento` `legado=True` que a migration `compras/0010` cria com o `alterado_em` de cada recebimento já alterado, antes que uma edição nova o sobrescreva) |
 | `cancelado` | "RC-0042 cancelado: motivo"; no legado, com o `alterado_em` (o cancelamento grava esse campo e é sempre a última alteração) e a marca "registro anterior ao histórico" |
 | `tentativa` | "RC-0042 lançado pelo robô, requisição 003588/26" / "em verificação" / "com erro" / "liberado" |
+| `lancado_manual` | "RC-0042 ligado à requisição 003588/26 à mão" — do `Recebimento.lancado_em` com `via=MANUAL`, com ou sem `TentativaEntrada` (o `ligar_a_mao` não cria tentativa); a identidade é o recebimento |
 | `conferencia` | "Conferência: Comprovado" (a primeira conclusiva e cada mudança) |
 | `fora` | "Entrada fora do Central: requisição 003601/26, NF 5678" (só a data) |
 | `trava` / `destrava` | "Travado: motivo" / "Destravado por Fulano: motivo" |
@@ -33,7 +34,8 @@ Do mais recente para o mais antigo, pela chave `(data, so_data, hora, ordem_do_t
 - `data` é a data local; o evento só com data (`fora`) tem `so_data = 1` (os com hora, 0) e é
   tratado como **do fim do dia**: aparece acima dos eventos com hora do mesmo dia;
 - `ordem_do_tipo` é fixa (a ordem da tabela acima, do último para o primeiro), para empates exatos;
-- `id` é o da linha de origem.
+- `id` é o identificador do evento: o da linha de origem nos eventos de uma linha só; nos agrupados
+  (`posicao_inicial`, `mudanca`), o par `(importacao_id, item_id)`, estável e único por grupo.
 
 A ordem é a mesma em qualquer abertura e em qualquer bloco.
 
@@ -46,13 +48,15 @@ A ordem é a mesma em qualquer abertura e em qualquer bloco.
   eventos e, se houver mais, o próximo botão.
 - O cursor é a chave do último evento mostrado, serializada e assinada (`signing.dumps`); cursor
   inválido é 400.
-- Cada fonte é consultada com `LIMIT 101` antes do cursor, pelos índices `(pedido, momento, id)`; nada
+- Cada fonte é consultada com `LIMIT 101` **eventos** antes do cursor, pelos índices `(pedido, momento, id)`.
+  Nos agrupados, o limite vale para os grupos: primeiro os 101 pares `(importacao, item)` distintos
+  antes do cursor, depois todas as linhas desses grupos; um evento nunca sai partido entre blocos. Nada
   carrega o histórico inteiro.
 - 100 eventos: todos e nenhum botão. 101: 100 e o botão; o bloco seguinte traz 1. Sem perda nem
   repetição (teste com 5.000 sintéticos).
 
 ## Cobertura (FR-019)
 
-No topo da seção: "Histórico completo desde dd/mm/aaaa (implantação). Antes disso, só os fatos com data
+No topo da seção: "Histórico completo desde dd/mm/aaaa. Antes disso, só os fatos com data
 registrada." A data é a do primeiro registro de linha do tempo gravado no banco; sem nenhum, a data da
 migration `compras/0010` guardada como constante.

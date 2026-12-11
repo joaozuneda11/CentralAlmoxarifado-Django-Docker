@@ -22,7 +22,7 @@ Com um banco de desenvolvimento que já tenha pedidos importados (ou o cenário 
 1. Abra `/painel/compras/`. A lista padrão tem exatamente os mesmos pedidos de antes do PR (compare com
    a branch `develop` no mesmo banco). → SC-006.
 2. Importe um CSV sintético do 07.13 sem um pedido que tinha recebimentos lançados cobrindo cada item
-   (`importar_pedidos_compra --arquivo <csv>`). Em "Concluídos", ele aparece com "Conclusão deduzida ·
+   (`uv run python manage.py importar_pedidos_compra --arquivo <csv>`). Em "Concluídos", ele aparece com "Conclusão deduzida ·
    deduzida pelos recebimentos". → US1.1, P2.
 3. Tire um recebimento desse pedido (cenário com soma menor que `QTD − QTDANU`): ele passa a "Outras
    situações finais", "Situação final não confirmada".
@@ -61,8 +61,11 @@ que o do fim do exercício e o pedido de 5.000 eventos:
 - aquecer com 20 requisições por operação;
 - medir com 5 clientes simultâneos e pelo menos 100 respostas por operação, autenticados (sessão de um
   usuário com `receber_compras`), da requisição HTTP até a resposta completa;
-- operações: lista padrão; busca por NF repetida entre fornecedores; busca sem resultado no filtro
-  atual; primeira abertura do pedido de 5.000 eventos; o bloco seguinte;
+- operações, cada uma no PR que a entrega:
+  - antes do merge do PR 1: lista padrão; busca por NF repetida entre fornecedores; busca sem resultado
+    no filtro atual; abertura do pedido (ainda sem linha do tempo);
+  - antes do merge do PR 2: primeira abertura do pedido de 5.000 eventos (com os 100 mais recentes) e o
+    bloco seguinte;
 - aprovar se cada uma tiver p95 ≤ 2,0 s, sem erro, e sem perder nem duplicar pedidos ou eventos;
 - registrar o resultado na descrição do PR (ambiente, volume, p50, p95, máximo).
 
@@ -70,10 +73,9 @@ Ferramentas (T052, T053): `scripts/carga_historico.py` gera numa cópia o volume
 pedido de 5.000 eventos sintéticos (nunca dados reais) e `scripts/medir_compras.py` faz o aquecimento, os
 5 clientes e o p50/p95/máximo por operação. Ficam em `scripts/`, fora da suíte; nenhum teste mede tempo.
 
-**Duração da importação (PR 2)**: na mesma cópia, rode `importar_pedidos_compra --arquivo <csv sintético>`
+**Duração da importação (PR 2)**: na mesma cópia, rode `uv run python manage.py importar_pedidos_compra --arquivo <csv sintético>`
 antes e depois do PR 2 e registre a diferença no PR (a classificação de todo o exercício roda na
-transação da importação). Se o aumento passar de 1 minuto, a classificação passa a calcular só os pedidos
-que a importação tocou e os sem classificação.
+transação da importação). Se o aumento passar de 1 minuto, aplicar a seleção reduzida da T056.
 
 ## 5. Aprovação do 07.13 sem filtro (P6, antes do PR 4)
 

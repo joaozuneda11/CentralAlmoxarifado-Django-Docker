@@ -21,7 +21,7 @@ Em seguida, ainda na transação: `compras.classificacao.registrar(exercicio, im
 - calcula a situação de todos os pedidos do exercício com `situacao.py` (mesmas fotos da lista);
 - compara com a última `ClassificacaoPedido` de cada pedido;
 - grava só as diferentes (`MUDOU`; `CONFIRMADA` e `REVISTA` quando a anterior é `concluido_deduzido` e a
-  nova vem da posição completa, PR 4); na primeira execução grava `INICIAL` de todos.
+  nova vem da posição completa, PR 4); grava `INICIAL` para todo pedido que ainda não tem classificação (todos na primeira execução e, depois, cada pedido novo).
 
 ## PR 2 — recebimentos
 
@@ -39,7 +39,7 @@ entradas não chama a classificação.
 - toda importação grava `ImportacaoPedidos(filtro, completa)`; até o PR 4, `com_saldo` e `False`;
 - depois da importação aceita, fora da transação dela e sob a trava `almoxarifado:conciliacao_entradas`,
   `compras.conciliacao.revisitar_pendentes(exercicio)`;
-- `_entrada_de_fora` com D5: pedido presente na última posição aceita, todo item com `saldo_scpi == 0`,
+- `_entrada_de_fora` com D5: pedido presente na última posição aceita, todos os itens conhecidos presentes nela (nenhum `ausente_desde`) e com `saldo_scpi == 0`,
   sem recebimento aberto → `EntradaForaDoCentral(sem_reserva=True)` e nenhuma trava; trava aberta não
   muda.
 

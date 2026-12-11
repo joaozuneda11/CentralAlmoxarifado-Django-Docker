@@ -51,7 +51,7 @@ Sem nenhuma: "Nenhuma entrega identificada no Central." O recebimento cancelado 
 
 Abaixo de Entregas, só quando houver:
 - por item, sem ambiguidade: "Quantidade no SCPI sem entrega identificada no Central: 40 UN (item 2)";
-- com entrada ambígua: só o total do código e da unidade, se as unidades dos itens forem iguais;
+- com entrada ambígua: só o total do código e da unidade, se as unidades dos itens forem iguais **e** a unidade da entrada externa for conhecida e igual a elas; senão, nenhuma diferença para esse código;
 - entregas acima do "Já entrou": "As entregas identificadas passam do 'Já entrou' da posição de dd/mm
   (item 2: 110 contra 100)", sinalizado como aviso.
 

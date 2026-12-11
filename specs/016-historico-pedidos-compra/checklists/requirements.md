@@ -16,7 +16,7 @@
 - [x] No [NEEDS CLARIFICATION] markers remain (P1–P7 decididas em 2026-12-11, `decisoes.md`)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic (no implementation details)
+- [x] Success criteria are technology-agnostic (no implementation details) — exceção consciente: a forma de medir de SC-007 (requisição HTTP autenticada) é texto do usuário em `decisoes.md` (P7), que vence a spec
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
 - [x] Scope is clearly bounded
@@ -26,7 +26,7 @@
 
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
-- [x] Feature meets measurable outcomes defined in Success Criteria
+- [ ] Feature meets measurable outcomes defined in Success Criteria — pendente: SC-005 (P6) e SC-007 (P7) só se confirmam pela medição
 - [x] No implementation details leak into specification
 
 ## Notes

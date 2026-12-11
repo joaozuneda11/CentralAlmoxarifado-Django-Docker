@@ -23,7 +23,8 @@ em SQL para filtrar (ver R2).
 
 **Decisão**: os filtros cuja condição é barata continuam em SQL (Com saldo = a consulta de hoje; Com
 recebimento aberto; Travados). Para Concluídos, Anulados ou excluídos, Outras e Todos, o SQL pré-seleciona
-os candidatos (ausentes, ou presentes sem item `Q` com saldo), a página calcula a situação de **todos os
+os candidatos (para Concluídos, Anulados ou excluídos e Outras: ausentes, ou presentes sem item `Q` com
+saldo; para **Todos**: todos os pedidos do exercício e do termo, inclusive os com saldo), a página calcula a situação de **todos os
 candidatos do exercício** com `fotos_dos_pedidos` e filtra em Python antes de paginar. Um teste confere
 que a pré-seleção nunca descarta um pedido que a regra pura classificaria no filtro.
 
@@ -88,7 +89,8 @@ entradas de fora (itens por código, data `DATAE` e NF da requisição ligada) e
   de um item traz "Item do pedido não identificado" e os números dos candidatos);
 - por item: recebido pelo Central, última entrada atribuível;
 - a diferença para o SCPI: por item quando não há ambiguidade no código; senão, só no total do código e
-  unidade (se as unidades dos itens forem iguais), e nenhuma diferença individual.
+  unidade (se as unidades dos itens forem iguais e a da entrada externa, conhecida e igual a elas; senão,
+  nenhuma diferença para o código), e nenhuma diferença individual.
 
 Ordem de Entregas (FR-010): data de entrada decrescente; desempate pela origem (Central antes de fora) e
 pelo rótulo/número. A externa usa a `DATAE`; a do Central, a `data_recebimento`.
@@ -173,8 +175,8 @@ itens antes presentes.
 ## R14. D5 e a revisita das pendentes (esboço, PR 3)
 
 **Decisão**: em `compras.conciliacao._entrada_de_fora`, antes de criar a reserva e a trava: com o pedido
-travado (`select_for_update`), se a última importação aceita do exercício tem o pedido **presente**, todo
-item com `saldo_scpi == 0` e nenhum recebimento aberto → `EntradaForaDoCentral` com `sem_reserva=True`
+travado (`select_for_update`), se a última importação aceita do exercício tem o pedido **presente** e **todos os itens
+conhecidos presentes** (nenhum com `ausente_desde`) com `saldo_scpi == 0` e nenhum recebimento aberto → `EntradaForaDoCentral` com `sem_reserva=True`
 (campo novo) e nenhuma trava; `_reserva_das_entradas_fora_do_central` ignora as `sem_reserva`. Trava já
 aberta não muda. A revisita: `compras.conciliacao.revisitar_pendentes(exercicio)` chamada no fim de cada
 importação aceita (fora da transação dela, sob a trava da conciliação de entradas), percorre as

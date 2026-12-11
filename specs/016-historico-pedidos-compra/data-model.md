@@ -28,7 +28,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 
 | Tipo | Campos |
 |---|---|
-| `Entrega` | `data`, `origem` (`central`/`fora`), `nf` (ou `None` → "Sem NF"), `requisicao`, `recebimento_id`/`rotulo`, `linhas: [(codigo, unidade, quantidade, item_numero | None, candidatos: [numeros])]` |
+| `Entrega` | `data`, `origem` (`central`/`fora`), `nf` (ou `None` → "Sem NF"), `requisicao`, `recebimento_id`/`rotulo`, `linhas: [(codigo, unidade, quantidade, item_numero \| None, candidatos: [numeros])]` |
 | `ResumoItem` | `recebido_central`, `ultima_entrada`, `diferenca_scpi` (ou `None` quando ambíguo) |
 | `DiferencaCodigo` | `codigo`, `unidade`, `diferenca` — só quando o código é ambíguo e as unidades batem |
 
@@ -80,7 +80,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `situacao` | código de `Situacao` | |
 | `origem` | `scpi`/`deduzida` | |
 | `anterior` | código, vazio na inicial | |
-| `tipo` | `INICIAL`, `MUDOU`, `CONFIRMADA` (deduzida → concluído pelo SCPI), `REVISTA` (deduzida → outra) | |
+| `tipo` | `INICIAL` (pedido sem classificação anterior, na primeira execução ou ao aparecer depois), `MUDOU`, `CONFIRMADA` (deduzida → concluído pelo SCPI), `REVISTA` (deduzida → outra) | |
 
 Índice `(pedido, momento, id)`. A última por pedido é a referência da comparação (R10).
 
@@ -92,7 +92,8 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | `pedido` | FK, `PROTECT` | para o índice |
 | `versao` | inteiro | a versão gravada pela alteração |
 | `momento` | DateTime | |
-| `autor` | FK usuário, `PROTECT` | |
+| `autor` | FK usuário, `PROTECT`, nulo | nulo só no `legado` |
+| `legado` | booleano | criado pela migration `compras/0010` a partir do `alterado_em` existente (passo de dados depois do esquema); o código nunca grava `legado=True` |
 | `tipo` | `ALTERADO`, `CANCELADO` | |
 | `motivo` | texto curto | o do cancelamento |
 
