@@ -19,7 +19,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 | Fase | PR | Branch |
 |---|---|---|
 | 1. Setup | PR 0 | `claude/project-thread-e9ymp2` |
-| 2. Foundational | PR 1 | `claude/historico-1-lista-e-pedido` |
+| 2. Foundational | PR 1 | `claude/project-thread-e9ymp2` (recriada de `develop`) |
 | 3. US1 e 4. US2 | PR 1 | idem |
 | 5. US3 | PR 2 | `claude/historico-2-linha-do-tempo` |
 | 6. US5 (esboço) | PR 3 | `claude/historico-3-fora-e-marca` |
@@ -52,7 +52,7 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 - [x] T001 Desenho em `docs/superpowers/specs/2026-12-11-historico-pedidos-compra-design.md`
 - [x] T002 Spec, decisões P1–P7 e checklist em `specs/016-historico-pedidos-compra/`
 - [x] T003 Plano, pesquisa, modelo, contratos, quickstart e estas tarefas em `specs/016-historico-pedidos-compra/`
-- [ ] T004 Abrir o PR 0 (`claude/project-thread-e9ymp2` → `develop`) com a documentação, para revisão do usuário
+- [x] T004 Abrir o PR 0 (`claude/project-thread-e9ymp2` → `develop`) com a documentação, para revisão do usuário
 
 ---
 
@@ -60,12 +60,12 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 
 **Purpose**: a regra pura da situação e as fotos que a lista e o pedido usam.
 
-- [ ] T005 [P] Testes por tabela de `situacao_filtrada` (P2 inteira: ausente, só `Q`, sem aberto, sem subpedido, soma por item igual a `QTD − QTDANU`, entrega positiva; excesso, `T`, misto e falta de dados dão `nao_confirmada`; presente com saldo dá `com_saldo` com os subestados de hoje) em `tests/test_compras_situacao.py`
-- [ ] T006 [P] Testes por tabela de `situacao_completa` (as 8 regras na ordem, misto com sufixo, outro exercício como indicação) em `tests/test_compras_situacao.py`
-- [ ] T007 `FotoItem`, `FotoPedido`, `Situacao`, `situacao_filtrada`, `situacao_completa` e `ROTULOS` em `compras/situacao.py` (puro, sem ORM; data-model "Situação")
-- [ ] T008 `consultas.fotos_dos_pedidos(ids, agora)` com poucas consultas (itens, somas de `ItemRecebimento` de `LANCADO` por `item_id`, abertos, travas, última importação) e `consultas.modo_do_exercicio(exercicio)` (sempre `filtrado` até o PR 4, R12) em `compras/consultas.py`
-- [ ] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; antes da troca, fixar num teste o resultado esperado de cada subestado (`disponivel`, `travado`, `precisa_conferencia`, sem item disponível) com a implementação atual, e manter o teste verde depois, em `tests/test_compras_lista.py`
-- [ ] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e a migration `compras/0009_indices_nf.py`
+- [x] T005 [P] Testes por tabela de `situacao_filtrada` (P2 inteira: ausente, só `Q`, sem aberto, sem subpedido, soma por item igual a `QTD − QTDANU`, entrega positiva; excesso, `T`, misto e falta de dados dão `nao_confirmada`; presente com saldo dá `com_saldo` com os subestados de hoje) em `tests/test_compras_situacao.py`
+- [x] T006 [P] Testes por tabela de `situacao_completa` (as 8 regras na ordem, misto com sufixo, outro exercício como indicação) em `tests/test_compras_situacao.py`
+- [x] T007 `FotoItem`, `FotoPedido`, `Situacao`, `situacao_filtrada`, `situacao_completa` e `ROTULOS` em `compras/situacao.py` (puro, sem ORM; data-model "Situação")
+- [x] T008 `consultas.fotos_dos_pedidos(ids, agora)` com poucas consultas (itens, somas de `ItemRecebimento` de `LANCADO` por `item_id`, abertos, travas, última importação) e `consultas.modo_do_exercicio(exercicio)` (sempre `filtrado` até o PR 4, R12) em `compras/consultas.py`
+- [x] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; antes da troca, fixar num teste o resultado esperado de cada subestado (`disponivel`, `travado`, `precisa_conferencia`, sem item disponível) com a implementação atual, e manter o teste verde depois, em `tests/test_compras_lista.py`. **Feito no PR 1 só o teste que fixa o resultado**: a troca ficou de fora, porque a foto não leva a reserva que decide "precisa de conferência" e trocar não traria ganho; `estados_dos_pedidos` segue como estava
+- [x] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e a migration `compras/0009_indices_nf.py`
 
 **Checkpoint**: `pytest tests/test_compras_situacao.py tests/test_compras_lista.py` verde; `makemigrations --check` limpo.
 
@@ -81,21 +81,21 @@ CSV real. Escreva o teste antes da implementação e veja-o falhar.
 
 No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
 
-- [ ] T011 [US1] Filtro padrão igual ao de hoje (SC-006) e US1.2 em `tests/test_compras_lista.py`
-- [ ] T012 [US1] Filtros `concluidos`, `anulados` (vazio com o aviso no modo filtrado), `outras` e `todos`; `aberto` e `travados` em qualquer situação (US1.1, US1.9, US1.11) em `tests/test_compras_lista.py`
-- [ ] T013 [US1] Concordância (inclusive Todos com pedidos com saldo): a pré-seleção em SQL nunca descarta um pedido que a regra pura põe no filtro (R2), com cenários de cada situação, em `tests/test_compras_lista.py`
-- [ ] T014 [US1] Busca por NF: `001234` e `1234` casam, `12345` não; recebimento cancelado casa; entrada de fora casa, sem NF não; mesma NF em dois fornecedores dá dois pedidos, uma vez cada (US1.3–US1.5) em `tests/test_compras_lista.py`
-- [ ] T015 [US1] Exercício: padrão o corrente, `todos` com o mesmo número em dois anos, valor inválido volta ao corrente; `compras:receber` recusa pedido de exercício anterior (US1.7, US1.8, FR-013) em `tests/test_compras_lista.py`
-- [ ] T016 [US1] Resultado vazio com a contagem e o link com `q`, `exercicio` e `filtro=todos`; sem nenhum em Todos, o link "Procurar em todos os exercícios" (US1.6, FR-004) em `tests/test_compras_lista.py`
-- [ ] T017 [US1] Última entrega: maior data entre `LANCADO` e externas (inclusive ambíguas), "Sem entrega identificada" (US1.10) em `tests/test_compras_lista.py`
+- [x] T011 [US1] Filtro padrão igual ao de hoje (SC-006) e US1.2 em `tests/test_compras_lista.py`
+- [x] T012 [US1] Filtros `concluidos`, `anulados` (vazio com o aviso no modo filtrado), `outras` e `todos`; `aberto` e `travados` em qualquer situação (US1.1, US1.9, US1.11) em `tests/test_compras_lista.py`
+- [x] T013 [US1] Concordância (inclusive Todos com pedidos com saldo): a pré-seleção em SQL nunca descarta um pedido que a regra pura põe no filtro (R2), com cenários de cada situação, em `tests/test_compras_lista.py`
+- [x] T014 [US1] Busca por NF: `001234` e `1234` casam, `12345` não; recebimento cancelado casa; entrada de fora casa, sem NF não; mesma NF em dois fornecedores dá dois pedidos, uma vez cada (US1.3–US1.5) em `tests/test_compras_lista.py`
+- [x] T015 [US1] Exercício: padrão o corrente, `todos` com o mesmo número em dois anos, valor inválido volta ao corrente; `compras:receber` recusa pedido de exercício anterior (US1.7, US1.8, FR-013) em `tests/test_compras_lista.py`
+- [x] T016 [US1] Resultado vazio com a contagem e o link com `q`, `exercicio` e `filtro=todos`; sem nenhum em Todos, o link "Procurar em todos os exercícios" (US1.6, FR-004) em `tests/test_compras_lista.py`
+- [x] T017 [US1] Última entrega: maior data entre `LANCADO` e externas (inclusive ambíguas), "Sem entrega identificada" (US1.10) em `tests/test_compras_lista.py`
 
 ### Implementação
 
-- [ ] T018 [US1] `_busca` com a NF (R4, `Exists` em `Recebimento` e em `RequisicaoEntradaOficial` via `EntradaForaDoCentral`) em `compras/views.py`
-- [ ] T019 [US1] Filtros de R3 e o parâmetro `exercicio` (R5) na view `pedidos`: SQL para `""`, `aberto` e `travados`; pré-seleção + `fotos_dos_pedidos` + filtro em Python antes do `Paginator` para os demais, em `compras/views.py` e `compras/consultas.py` (`FILTROS`, `preselecao`)
-- [ ] T020 [US1] Contagem do vazio e o link "Ver em Todos" (R6) em `compras/views.py`
-- [ ] T021 [US1] `consultas.ultima_entrega(ids)` numa consulta por fonte em `compras/consultas.py`
-- [ ] T022 [US1] Template da lista: controle segmentado dos filtros (como o do painel), seletor de exercício, rótulo da busca com "ou NF", colunas Situação (rótulo, origem, selos de indicação) e Última entrega, aviso do vazio, em `compras/templates/compras/pedidos.html` e `compras/templates/compras/_estado.html`
+- [x] T018 [US1] `_busca` com a NF (R4, `Exists` em `Recebimento` e em `RequisicaoEntradaOficial` via `EntradaForaDoCentral`) em `compras/views.py`
+- [x] T019 [US1] Filtros de R3 e o parâmetro `exercicio` (R5) na view `pedidos`: SQL para `""`, `aberto` e `travados`; pré-seleção + `fotos_dos_pedidos` + filtro em Python antes do `Paginator` para os demais, em `compras/views.py` e `compras/consultas.py` (`FILTROS`, `preselecao`)
+- [x] T020 [US1] Contagem do vazio e o link "Ver em Todos" (R6) em `compras/views.py`
+- [x] T021 [US1] `consultas.ultima_entrega(ids)` numa consulta por fonte em `compras/consultas.py`
+- [x] T022 [US1] Template da lista: controle segmentado dos filtros (como o do painel), seletor de exercício, rótulo da busca com "ou NF", colunas Situação (rótulo, origem, selos de indicação) e Última entrega, aviso do vazio, em `compras/templates/compras/pedidos.html` e `compras/templates/compras/_estado.html`
 
 **Checkpoint**: US1 inteira pela lista; passos 1 da [quickstart](quickstart.md#1-modo-filtrado-lista-pr-1).
 
@@ -109,16 +109,16 @@ No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
 
 ### Testes
 
-- [ ] T023 [P] [US2] Testes puros de `entregas.py`: soma do Central só de `LANCADO`; externa atribuível só com o código num item; ambígua com candidatos e sem mudar a última entrada; diferença por item, só por código quando ambígua e as unidades dos itens e da externa são conhecidas e iguais, nenhuma quando diferem ou a externa não tem unidade; entregas acima do "Já entrou" sinalizadas; ordem com desempate (US2.1–US2.8, US2.11) em `tests/test_compras_entregas.py`
-- [ ] T024 [P] [US2] Estoque pelo de/para: canônico visível com posição (mesmo com original oculto), canônico oculto ou sem posição → indisponível, sem par, zero com posição (US2.9, US2.10) em `tests/test_compras_pedido_historico.py`
-- [ ] T025 [P] [US2] Página: abre em qualquer situação e exercício, item ausente com a última posição, itens `T` com os valores do SCPI, botão de receber só onde a spec 014 oferece (FR-007, FR-013) em `tests/test_compras_pedido_historico.py`
+- [x] T023 [P] [US2] Testes puros de `entregas.py`: soma do Central só de `LANCADO`; externa atribuível só com o código num item; ambígua com candidatos e sem mudar a última entrada; diferença por item, só por código quando ambígua e as unidades dos itens e da externa são conhecidas e iguais, nenhuma quando diferem ou a externa não tem unidade; entregas acima do "Já entrou" sinalizadas; ordem com desempate (US2.1–US2.8, US2.11) em `tests/test_compras_entregas.py`
+- [x] T024 [P] [US2] Estoque pelo de/para: canônico visível com posição (mesmo com original oculto), canônico oculto ou sem posição → indisponível, sem par, zero com posição (US2.9, US2.10) em `tests/test_compras_pedido_historico.py`
+- [x] T025 [P] [US2] Página: abre em qualquer situação e exercício, item ausente com a última posição, itens `T` com os valores do SCPI, botão de receber só onde a spec 014 oferece (FR-007, FR-013) em `tests/test_compras_pedido_historico.py`
 
 ### Implementação
 
-- [ ] T026 [US2] `Entrega`, `ResumoItem`, `DiferencaCodigo` e `montar(itens, recebimentos, externas)` em `compras/entregas.py` (puro, R8)
-- [ ] T027 [US2] `consultas.entregas_do_pedido(pedido)` (recebimentos `LANCADO` com itens; `EntradaForaDoCentral` com a requisição e os itens) e `consultas.estoque_dos_itens(codigos)` com `catalogo.depara.resolver_canonicos` e `Material.estoque_em` (R7) em `compras/consultas.py`
-- [ ] T028 [US2] View `pedido` com as linhas de FR-007 (situação, resumo por item, estoque) em `compras/views.py`
-- [ ] T029 [US2] Tabela de itens nova, quadro Entregas e diferenças em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_entregas.html`
+- [x] T026 [US2] `Entrega`, `ResumoItem`, `DiferencaCodigo` e `montar(itens, recebimentos, externas)` em `compras/entregas.py` (puro, R8)
+- [x] T027 [US2] `consultas.entregas_do_pedido(pedido)` (recebimentos `LANCADO` com itens; `EntradaForaDoCentral` com a requisição e os itens) e `consultas.estoque_dos_itens(codigos)` com `catalogo.depara.resolver_canonicos` e `Material.estoque_em` (R7) em `compras/consultas.py`
+- [x] T028 [US2] View `pedido` com as linhas de FR-007 (situação, resumo por item, estoque) em `compras/views.py`
+- [x] T029 [US2] Tabela de itens nova, quadro Entregas e diferenças em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_entregas.html`
 
 **Checkpoint**: passo 2 da [quickstart](quickstart.md#2-página-do-pedido-pr-1). Medição de P7 (com T052 e T053) das três operações da lista e da abertura do pedido (quickstart, seção 4) registrada no PR 1.
 
@@ -178,11 +178,11 @@ Só começa com os dois registros de P6 ([quickstart](quickstart.md#5-aprovaçã
 
 ## Phase 8: Polish (em cada PR)
 
-- [ ] T049 [P] `CLAUDE.md`: o parágrafo de compras ganha a situação calculada, os filtros, a busca por NF e (PR 2) a linha do tempo e os registros só de inserção
+- [x] T049 [P] `CLAUDE.md`: o parágrafo de compras ganha a situação calculada, os filtros, a busca por NF e (PR 2) a linha do tempo e os registros só de inserção
 - [ ] T050 [P] Revisão visual com `scripts/capturar_telas.py` da lista e do pedido (fora da suíte)
 - [ ] T051 Portões completos (`pytest`, `ruff`, `makemigrations --check`) e a medição de P7 descrita no PR
-- [ ] T052 [P] `scripts/carga_historico.py` (PR 1, completado no PR 2): gera numa cópia de desenvolvimento o volume do fim do exercício, NFs repetidas entre fornecedores e um pedido com 5.000 eventos sintéticos; recusa rodar com `DEBUG=0`
-- [ ] T053 [P] `scripts/medir_compras.py` (PR 1): sessão autenticada, aquecimento, 5 clientes, ≥ 100 respostas por operação, p50/p95/máximo e a conferência de que nenhum pedido ou evento se perde ou repete (SC-007)
+- [x] T052 [P] `scripts/carga_historico.py` (PR 1, completado no PR 2): gera numa cópia de desenvolvimento o volume do fim do exercício, NFs repetidas entre fornecedores e um pedido com 5.000 eventos sintéticos; recusa rodar com `DEBUG=0`
+- [x] T053 [P] `scripts/medir_compras.py` (PR 1): sessão autenticada, aquecimento, 5 clientes, ≥ 100 respostas por operação, p50/p95/máximo e a conferência de que nenhum pedido ou evento se perde ou repete (SC-007)
 
 ---
 

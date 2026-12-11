@@ -160,6 +160,8 @@ class Recebimento(models.Model):
 
     class Meta:
         ordering = ["-id"]
+        # A busca por NF da lista de pedidos (spec 016, FR-003).
+        indexes = [models.Index(fields=["nf"], name="recebimento_nf_idx")]
         constraints = [
             models.CheckConstraint(
                 condition=~models.Q(status="LANCADO") | ~models.Q(requisicao_scpi=""),
@@ -352,6 +354,7 @@ class RequisicaoEntradaOficial(models.Model):
         indexes = [
             models.Index(fields=["fornecedor_codigo", "nf"], name="req_entrada_fornecedor_nf"),
             models.Index(fields=["pedido_ano", "pedido_numero"], name="req_entrada_pedido"),
+            models.Index(fields=["nf"], name="req_entrada_nf_idx"),  # busca por NF (spec 016)
         ]
 
     def __str__(self):

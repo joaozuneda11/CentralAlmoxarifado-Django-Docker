@@ -106,3 +106,81 @@ def preparar(
     )
     assert resposta.ok, [e.mensagem for e in resposta.erros] or resposta.mensagem
     return resposta.recebimento
+
+
+# --- Spec 016: pedidos encerrados, lançados e entradas de fora ------------------------------
+
+
+def lancar(recebimento: Recebimento, requisicao: str | None = None) -> Recebimento:
+    """Marca o recebimento como lançado pelo robô (direto no banco: o robô não interessa aqui)."""
+    agora = timezone.now()
+    Recebimento.objects.filter(pk=recebimento.pk).update(
+        status=Recebimento.Status.LANCADO,
+        requisicao_scpi=requisicao or f"{recebimento.pk:06d}/{ANO % 100:02d}",
+        lancado_em=agora,
+        via=Recebimento.Via.ROBO,
+        visivel_desde=agora,
+    )
+    recebimento.refresh_from_db()
+    return recebimento
+
+
+def tirar_da_importacao(pedido: PedidoCompra) -> PedidoCompra:
+    """O pedido sai do relatório filtrado (sem saldo): `ausente_desde` numa importação nova."""
+    from catalogo.models import Importacao
+
+    imp = Importacao.objects.create(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA, situacao=Importacao.Situacao.SUCESSO
+    )
+    PedidoCompra.objects.filter(pk=pedido.pk).update(ausente_desde=imp)
+    pedido.refresh_from_db()
+    return pedido
+
+
+def entrada_fora(pedido: PedidoCompra, numero: int, itens, *, nf="", data=None):
+    """Uma requisição de entrada feita direto no SCPI e ligada ao pedido. `itens` é uma lista de
+    (código, unidade, quantidade)."""
+    from decimal import Decimal
+
+    from catalogo.models import Importacao
+    from compras.models import (
+        EntradaForaDoCentral,
+        ExtracaoEntradas,
+        ItemEntradaOficial,
+        RequisicaoEntradaOficial,
+    )
+
+    data = data or timezone.localdate()
+    imp = Importacao.objects.create(
+        tipo=Importacao.Tipo.ENTRADAS, situacao=Importacao.Situacao.SUCESSO
+    )
+    extracao = ExtracaoEntradas.objects.create(importacao=imp, motivo="MANUAL")
+    requisicao = RequisicaoEntradaOficial.objects.create(
+        extracao=extracao,
+        requisicao=f"{numero:06d}/{ANO % 100:02d}",
+        ano=ANO,
+        numero=numero,
+        id_requi=numero,
+        data_entrada=data,
+        data_requisicao=data,
+        fornecedor_codigo=pedido.fornecedor_codigo,
+        nf=nf,
+        pedido_ano=pedido.ano,
+        pedido_numero=pedido.numero,
+    )
+    for ordem, (codigo, unidade, quantidade) in enumerate(itens, start=1):
+        ItemEntradaOficial.objects.create(
+            requisicao=requisicao,
+            ordem=ordem,
+            codigo=codigo,
+            unidade=unidade,
+            quantidade=Decimal(quantidade),
+        )
+    return EntradaForaDoCentral.objects.create(
+        pedido=pedido,
+        requisicao=requisicao,
+        ano=ANO,
+        numero=numero,
+        visivel_desde=timezone.now(),
+        itens=[{"codigo": c, "quantidade": q} for c, _, q in itens],
+    )

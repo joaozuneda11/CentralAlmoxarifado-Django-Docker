@@ -1005,6 +1005,25 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   entradas de fora; as fontes "Pedidos de compra" e "Entradas" entram na visão geral depois da
   primeira execução. A rotina diária (PR 7) é o `atualizar_catalogo`, que ganhou `conciliar_entradas
   --diaria` e `importar_pedidos_compra`, nessa ordem; o `deploy/crontab` não muda.
+- Histórico dos pedidos de compra (spec `specs/016-historico-pedidos-compra/`, PRs empilhados;
+  `decisoes.md` vence a spec). **PR 1**: a situação do pedido é calculada, nunca guardada, por
+  `compras/situacao.py` (puro: `FotoPedido`, `situacao_filtrada` com a "Conclusão deduzida" de P2 e
+  `situacao_completa` com a matriz de P1, esta só depois da aprovação do 07.13 sem filtro; até lá
+  `consultas.modo_do_exercicio` é sempre o filtrado), sobre as fotos de `consultas.fotos_dos_pedidos`.
+  A lista (`compras:pedidos`) tem `filtro` (`""` Com saldo, o de antes e o padrão, sem mudança;
+  `aberto`; `travados`; `concluidos`, `anulados` e `outras`, que pré-selecionam em SQL com
+  `consultas.preselecao_situacao` e decidem pela regra pura antes de paginar; `todos`), `exercicio`
+  (o ano, padrão o corrente, ou `todos`), a busca por NF (termo só de dígitos, igualdade sem zeros à
+  esquerda, recebimento em qualquer estado e entrada de fora ligada; índices da `compras/0009`), a
+  contagem do resultado vazio com o link para Todos e a coluna Última entrega
+  (`consultas.ultima_entrega`); os filtros são links (`a.segmento` com `aria-current`) que levam o
+  termo e o exercício. A página do pedido abre em qualquer situação e mostra, por item, o recebido
+  pelo Central (só `LANCADO`), a última entrada e o estoque de hoje pelo de/para
+  (`consultas.estoque_dos_itens`: canônico visível com `estoque_em`, senão "Estoque indisponível"), o
+  quadro Entregas e as diferenças para o "Já entrou" (`compras/entregas.py`, puro: a entrada de fora
+  com o código em mais de um item não é atribuída e só dá diferença no total do código, com as
+  unidades iguais). `scripts/carga_historico.py` (recusa `DEBUG=0`) e `scripts/medir_compras.py`
+  medem P7 (p95 ≤ 2 s).
 - `implantacao` (sem modelos nem migrations) guarda o backup, o `robos_em_andamento` e a carga
   do de/para. A migração única das planilhas do Apps Script (`importar_planilhas`, com
   `conversao.py` e `migracao.py`) foi feita e removida; o código fica na tag `v1.0.1`. Do que ela

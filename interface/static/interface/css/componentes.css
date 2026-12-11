@@ -832,6 +832,13 @@ a.indicador-nota:hover { color: var(--erro-forte); text-decoration: underline; t
 .segmento-entrada:focus-visible + .segmento-texto { box-shadow: inset 0 0 0 2px var(--destaque); }
 .segmento:first-child .segmento-texto { border-radius: calc(var(--raio-controle) - 1px) 0 0 calc(var(--raio-controle) - 1px); }
 .segmento:last-child .segmento-texto { border-radius: 0 calc(var(--raio-controle) - 1px) calc(var(--raio-controle) - 1px) 0; }
+/* O segmentado de links (`a.segmento`, a lista de pedidos de compra): cada opção é um link com a busca
+   e o exercício; a atual tem `aria-current="page"` e o mesmo desenho da opção marcada. */
+a.segmento { text-decoration: none; }
+a.segmento[aria-current="page"] .segmento-texto { padding-left: 12px; background: var(--secundario-superficie); color: var(--secundario-superficie-texto); }
+a.segmento[aria-current="page"] .segmento-texto .icone { display: inline-block; }
+a.segmento:focus-visible { outline: none; }
+a.segmento:focus-visible .segmento-texto { box-shadow: inset 0 0 0 2px var(--destaque); }
 
 /* Barra de filtros do painel (`form#filtros-painel`): situação (segmentos), material e o botão
    "Filtros" numa linha só; os demais filtros ficam no painel do botão. Acima de 640px o segmentado
