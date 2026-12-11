@@ -47,6 +47,7 @@ totalmente, e ver o histórico completo dele (D1):
 - Reconstruir o passado: a linha do tempo das mudanças do SCPI só começa na primeira importação depois
   da entrega (ver 4.3). Recebimentos, travas, conferências e entradas fora do Central já têm data e
   entram desde o começo.
+- Carregar as entregas de antes do Central (anteriores ao marco), com data e NF (D4).
 - Exportar para planilha e relatórios gerenciais (prazo de entrega, fornecedor que atrasa).
 
 **Seria fracasso, mesmo funcionando**
@@ -153,6 +154,29 @@ Uma lista em ordem de data, mais recente em cima, no detalhe do pedido. Eventos:
   permissão `contas.receber_compras` (C). Se a linha do tempo for carregada à parte pelo HTMX, a rota
   nova entra em `REGRAS_POR_ROTA` no mesmo PR.
 
+### 4.6 Entradas lançadas direto no SCPI, sem o Central
+
+Hoje (`compras.conciliacao.conciliar_fora`):
+
+1. Pedido conhecido, requisição acima do marco: vira `EntradaForaDoCentral`, reserva o saldo e trava
+   o pedido (`FORA_DO_CENTRAL`). Fica para sempre, ligada à requisição (NF, `DATAE`).
+2. Pedido criado e entregue entre duas importações: o Central nunca o viu (o 07.13 só traz o que tem
+   saldo); a entrada é ignorada e a requisição some em 60 dias.
+3. Entrada abaixo do marco: só aparece somada no "Já entrou".
+4. Entrada sem número de pedido ou com data errada: fica de fora; a data errada acaba travando
+   `JA_ENTROU` na importação seguinte.
+
+Desenho:
+- O B resolve o caso 2: o pedido vem zerado, e a extração diária (9 dias para trás, rodando antes do
+  `importar_pedidos_compra`) liga a entrada no dia seguinte.
+- **Sem carga das entregas de antes do Central (D4):** o caso 3 continua só no "Já entrou".
+- Entregas e linha do tempo usam a `DATAE` e a NF da requisição ligada à `EntradaForaDoCentral`, não
+  o `visivel_desde`.
+- A diferença entre o "Já entrou" e o que tem registro aparece como "entrou por fora, sem registro".
+- **L4 (proposta, aguarda o usuário):** não travar `FORA_DO_CENTRAL` o pedido que já está zerado no
+  SCPI e sem recebimento aberto: não há saldo a proteger; a entrada só é registrada. Mexe numa regra
+  de segurança da spec 014.
+
 ## 5. Entrega em PRs empilhados (C)
 
 1. **Tela com o que já existe**: filtros novos (com a situação deduzida enquanto o B não chega),
@@ -173,4 +197,5 @@ Uma lista em ordem de data, mais recente em cima, no detalhe do pedido. Eventos:
 
 - **L1:** teste do 07.13 sem o filtro no SCPI real (bloqueia o PR 3).
 - **L2:** tamanho e tempo do relatório sem filtro dentro do `atualizar_catalogo`.
+- **L4:** não travar pedido zerado e sem recebimento aberto por entrada de fora (4.6).
 - **L3:** "% entregue" e "última entrega" na lista: confirmar com o usuário se entram.
