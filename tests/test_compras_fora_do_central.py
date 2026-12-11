@@ -416,6 +416,48 @@ def test_requisicao_de_pedido_desconhecido_e_revisitada_quando_a_importacao_o_cr
     assert EntradaForaDoCentral.objects.count() == 1  # uma vez só
 
 
+def test_revisita_que_falha_fica_pendente_e_a_importacao_seguinte_tenta_de_novo(
+    pedido, scpi, com_marco, monkeypatch
+):
+    from compras import conciliacao
+    from compras.models import PedidoCompra
+
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+
+    def ocupada(*args, **kwargs):
+        raise conciliacao.ConciliacaoEmAndamento("trava ocupada")
+
+    with monkeypatch.context() as m:
+        m.setattr(conciliacao, "trava_conciliacao", ocupada)
+        imp = _importar_pedidos(scpi)
+    assert any("não foram revisitadas" in a for a in imp.avisos)
+    assert not EntradaForaDoCentral.objects.exists()
+    novo = PedidoCompra.objects.get(numero=600)
+    assert novo.revisita_pendente and novo.criado_por_id == imp.pk
+    # A importação seguinte não criou o pedido, mas a revisita pendente continua (FR-027).
+    _importar_pedidos(scpi)
+    (entrada,) = EntradaForaDoCentral.objects.all()
+    assert entrada.pedido_id == novo.pk
+    novo.refresh_from_db()
+    assert not novo.revisita_pendente
+
+
+def test_revisita_usa_a_foto_mais_recente_da_requisicao(pedido, scpi, com_marco):
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+    # No SCPI, a requisição passou a citar outro pedido: a extração seguinte já a traz assim.
+    scpi.salvas[-1].pedido = (pedido.ano, 700)
+    call_command("conciliar_entradas")
+    _importar_pedidos(scpi)
+    assert not EntradaForaDoCentral.objects.exists()
+    assert not TravaPedido.objects.filter(pedido__numero=600).exists()
+
+
 def test_importacao_grava_o_filtro_e_a_marca_de_nao_completa(scpi):
     from compras.models import ImportacaoPedidos
 

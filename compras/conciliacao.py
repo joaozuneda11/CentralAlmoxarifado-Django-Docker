@@ -427,17 +427,17 @@ def conciliar_fora(extracao: ExtracaoEntradas, falhas: list[str] | None = None) 
     return contagem
 
 
-def _entrada_de_fora(extracao, requisicao) -> str:
-    """Trata uma requisição acima do marco; devolve o que fez (vazio: nada)."""
+def _entrada_de_fora(extracao, requisicao, pedido: PedidoCompra | None = None) -> str:
+    """Trata uma requisição acima do marco; devolve o que fez (vazio: nada). A revisita passa o
+    `pedido` que a autorizou, para o par ano e número nunca cair noutro exercício."""
     from compras.servicos import travar_pedido
 
-    pedido = (
-        PedidoCompra.objects.filter(ano=requisicao.pedido_ano, numero=requisicao.pedido_numero)
-        .order_by("-exercicio")
-        .first()
-        if requisicao.pedido_numero
-        else None
-    )
+    if pedido is None and requisicao.pedido_numero:
+        pedido = (
+            PedidoCompra.objects.filter(ano=requisicao.pedido_ano, numero=requisicao.pedido_numero)
+            .order_by("-exercicio")
+            .first()
+        )
     if pedido is None:
         return ""  # entrada sem pedido, ou de um pedido que o Central não conhece
     marca = requisicao.recebimento_observado
@@ -555,46 +555,76 @@ def zerado_sem_aberto(pedido: PedidoCompra) -> bool:
     return not Recebimento.objects.filter(pedido=pedido, status__in=consultas.ABERTOS).exists()
 
 
-def revisitar_pendentes(importacao) -> dict[str, int]:
+def revisitar_pendentes() -> dict[str, int]:
     """Depois de uma importação de pedidos aceita (spec 016, FR-027), as requisições de entrada
-    já extraídas que citam um pedido que esta importação acabou de criar passam pela conciliação
-    das entradas de fora, com a extração de onde vieram, mesmo fora da janela de 9 dias. Sob a trava
-    da conciliação e com o mesmo filtro do marco. Cada requisição vai uma vez, pela extração mais
-    recente que ainda a tem; a `EntradaForaDoCentral` é única por requisição."""
-    criados = {
-        (p.ano, p.numero)
-        for p in PedidoCompra.objects.filter(criado_por=importacao).only("ano", "numero")
-    }
+    já extraídas que citam um pedido com a revisita pendente (criado por uma importação, esta ou
+    uma anterior cuja revisita falhou ou foi interrompida) passam pela conciliação das entradas de
+    fora, mesmo fora da janela de 9 dias. Sob a trava da conciliação e com o mesmo filtro do marco.
+
+    Cada requisição vale pela sua foto mais recente (extração bem-sucedida, não de arquivo): só
+    depois se vê se ela cita o pedido, para uma foto antiga nunca vencer uma posterior. O pedido vai
+    explícito até a gravação. A marca de pendente só sai do pedido cuja revisita concluiu; uma falha
+    a mantém para a próxima importação e sobe `ConciliacaoIncompleta` no fim."""
     contagem: dict[str, int] = {}
-    if not criados:
+    falhas: list[str] = []
+    pendentes = list(PedidoCompra.objects.filter(revisita_pendente=True).order_by("pk"))
+    if not pendentes:
         return contagem
     with trava_conciliacao():
         marco = consultas.marco()
         if marco is None:
-            return contagem
-        candidatas = (
-            RequisicaoEntradaOficial.objects.filter(
-                pedido_numero__in={n for _, n in criados},
-                extracao__importacao__situacao=Importacao.Situacao.SUCESSO,
+            # Sem nenhuma extração de entradas ainda: a primeira já as verá pela conciliação comum.
+            PedidoCompra.objects.filter(pk__in=[p.pk for p in pendentes]).update(
+                revisita_pendente=False
             )
-            .exclude(extracao__motivo=ExtracaoEntradas.Motivo.ARQUIVO)
-            .select_related("extracao__importacao")
-            .prefetch_related("itens")
-            .order_by("ano", "numero", "-extracao__importacao__inicio")
-        )
-        vistas: set[tuple[int, int]] = set()
-        for requisicao in candidatas:
-            if (requisicao.pedido_ano, requisicao.pedido_numero) not in criados:
+            return contagem
+        for pedido in pendentes:
+            try:
+                for requisicao in _fotos_mais_recentes(pedido):
+                    if regras_saidas.chave(requisicao.requisicao) <= regras_saidas.chave(marco):
+                        continue
+                    resultado = _entrada_de_fora(requisicao.extracao, requisicao, pedido)
+                    if resultado:
+                        contagem[resultado] = contagem.get(resultado, 0) + 1
+            except Exception as exc:
+                logger.exception("⚠ não foi possível revisitar o pedido %s", pedido)
+                falhas.append(f"pedido {pedido}: {exc}")
                 continue
-            if (requisicao.ano, requisicao.numero) in vistas:
-                continue
-            vistas.add((requisicao.ano, requisicao.numero))
-            if regras_saidas.chave(requisicao.requisicao) <= regras_saidas.chave(marco):
-                continue
-            resultado = _entrada_de_fora(requisicao.extracao, requisicao)
-            if resultado:
-                contagem[resultado] = contagem.get(resultado, 0) + 1
+            PedidoCompra.objects.filter(pk=pedido.pk).update(revisita_pendente=False)
+    if falhas:
+        raise ConciliacaoIncompleta(contagem, falhas)
     return contagem
+
+
+def _fotos_mais_recentes(pedido: PedidoCompra) -> list[RequisicaoEntradaOficial]:
+    """As requisições cuja foto mais recente (de uma extração bem-sucedida, não de arquivo) cita o
+    pedido. A foto posterior que já não o cita (o pedido trocado ou apagado no SCPI) vence."""
+    validas = RequisicaoEntradaOficial.objects.filter(
+        extracao__importacao__situacao=Importacao.Situacao.SUCESSO
+    ).exclude(extracao__motivo=ExtracaoEntradas.Motivo.ARQUIVO)
+    citadas = set(
+        validas.filter(pedido_ano=pedido.ano, pedido_numero=pedido.numero).values_list(
+            "ano", "numero"
+        )
+    )
+    if not citadas:
+        return []
+    fotos = (
+        validas.filter(numero__in={n for _, n in citadas})
+        .select_related("extracao__importacao")
+        .prefetch_related("itens")
+        .order_by("ano", "numero", "-extracao__importacao__inicio", "-pk")
+    )
+    escolhidas: list[RequisicaoEntradaOficial] = []
+    vistas: set[tuple[int, int]] = set()
+    for foto in fotos:
+        chave = (foto.ano, foto.numero)
+        if chave not in citadas or chave in vistas:
+            continue
+        vistas.add(chave)
+        if (foto.pedido_ano, foto.pedido_numero) == (pedido.ano, pedido.numero):
+            escolhidas.append(foto)
+    return escolhidas
 
 
 class ConciliacaoIncompleta(Exception):

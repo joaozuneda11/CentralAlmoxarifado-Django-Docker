@@ -1054,8 +1054,10 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   sem trava nova (a aberta continua); a reserva a ignora. Toda importação grava a
   `ImportacaoPedidos` (`filtro`, `completa`; até o PR 4, `com_saldo` e falso). Depois da importação
   aceita, fora da transação, `revisitar_pendentes` (sob a trava da conciliação de entradas, com o
-  filtro do marco) passa pelas entradas de fora as requisições já extraídas dos pedidos que ela criou;
-  a falha vira aviso da importação.
+  filtro do marco) passa pelas entradas de fora as requisições já extraídas dos pedidos com
+  `revisita_pendente` (marcado quando a importação cria o pedido, tirado só quando a revisita dele
+  conclui: a falha vira aviso e a próxima importação tenta de novo), cada uma pela foto mais recente e
+  com o pedido explícito.
 - `implantacao` (sem modelos nem migrations) guarda o backup, o `robos_em_andamento` e a carga
   do de/para. A migração única das planilhas do Apps Script (`importar_planilhas`, com
   `conversao.py` e `migracao.py`) foi feita e removida; o código fica na tag `v1.0.1`. Do que ela

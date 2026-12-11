@@ -13,6 +13,15 @@ class Migration(migrations.Migration):
 
     operations = [
         migrations.AddField(
+            model_name="pedidocompra",
+            name="revisita_pendente",
+            field=models.BooleanField(
+                default=False,
+                help_text="Criado por uma importação cujas entradas de fora já extraídas ainda não foram revisitadas (spec 016, FR-027); só volta a falso quando a revisita do pedido conclui.",
+                verbose_name="revisita pendente",
+            ),
+        ),
+        migrations.AddField(
             model_name="entradaforadocentral",
             name="sem_reserva",
             field=models.BooleanField(

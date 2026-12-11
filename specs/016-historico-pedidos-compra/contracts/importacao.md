@@ -43,9 +43,15 @@ entradas não chama a classificação.
 ## PR 3 — esboço
 
 - toda importação grava `ImportacaoPedidos(filtro, completa)`; até o PR 4, `com_saldo` e `False`;
-- depois da importação aceita, fora da transação dela e sob a trava `almoxarifado:conciliacao_entradas`,
-  `compras.conciliacao.revisitar_pendentes(exercicio)`, com o mesmo filtro do marco da conciliação antes de
-  chamar `_entrada_de_fora` (requisição até o marco nunca é revisitada);
+- o pedido criado pela importação nasce com `revisita_pendente=True`; depois da importação aceita, fora
+  da transação dela e sob a trava `almoxarifado:conciliacao_entradas`, `compras.conciliacao.revisitar_pendentes()`
+  passa por todo pedido com a marca (desta importação ou de uma anterior cuja revisita falhou ou foi
+  interrompida), com o mesmo filtro do marco da conciliação antes de chamar `_entrada_de_fora` (requisição
+  até o marco nunca é revisitada), e só tira a marca do pedido cuja revisita concluiu: a falha vira aviso
+  da importação e a próxima importação aceita tenta de novo, sem depender do período da diária;
+- cada requisição vale pela foto mais recente (extração bem-sucedida, não de arquivo); só depois se vê se
+  ela cita o pedido, e o pedido vai explícito a `_entrada_de_fora` (o par ano e número nunca cai noutro
+  exercício);
 - `_entrada_de_fora` com D5: pedido presente na última posição aceita, todos os itens conhecidos presentes nela (nenhum `ausente_desde`) e com `saldo_scpi == 0`,
   sem recebimento aberto → `EntradaForaDoCentral(sem_reserva=True)` e nenhuma trava; trava aberta não
   muda.

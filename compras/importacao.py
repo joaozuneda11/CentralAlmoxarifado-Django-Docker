@@ -140,6 +140,7 @@ def gravar(
                     ano=chave_pedido[0],
                     numero=chave_pedido[1],
                     criado_por=importacao,
+                    revisita_pendente=True,
                     **valores,
                 )
             )
@@ -493,15 +494,15 @@ def importar(
 
 
 def _revisitar(importacao: Importacao) -> None:
-    """As entradas de fora já extraídas dos pedidos que esta importação criou (spec 016, FR-027),
-    fora da transação dela. A importação já está gravada: uma falha aqui vira aviso, e a requisição
-    continua retida para a próxima importação que a revisitar ou para a conciliação diária."""
+    """As entradas de fora já extraídas dos pedidos com a revisita pendente (spec 016, FR-027), fora
+    da transação da importação. A importação já está gravada: uma falha aqui vira aviso, e o pedido
+    continua com a revisita pendente, que a próxima importação aceita tenta de novo."""
     import logging
 
     from compras.conciliacao import revisitar_pendentes
 
     try:
-        contagem = revisitar_pendentes(importacao)
+        contagem = revisitar_pendentes()
     except Exception as exc:  # noqa: BLE001 — a importação já foi aceita
         logging.getLogger(__name__).exception("⚠ revisita das entradas pendentes falhou")
         aviso = f"As entradas de fora pendentes não foram revisitadas: {exc}"

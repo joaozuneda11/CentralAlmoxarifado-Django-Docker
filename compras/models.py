@@ -49,6 +49,12 @@ class PedidoCompra(models.Model):
         help_text="A importação que viu o pedido pela primeira vez; nulo nos de antes do "
         "histórico (spec 016).",
     )
+    revisita_pendente = models.BooleanField(
+        "revisita pendente",
+        default=False,
+        help_text="Criado por uma importação cujas entradas de fora já extraídas ainda não foram "
+        "revisitadas (spec 016, FR-027); só volta a falso quando a revisita do pedido conclui.",
+    )
 
     class Meta:
         verbose_name = "pedido de compra"
