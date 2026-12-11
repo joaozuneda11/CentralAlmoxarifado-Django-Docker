@@ -76,9 +76,9 @@ def operacoes(args) -> dict[str, str]:
     return ops
 
 
-def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int | None) -> tuple[bool, str]:
+def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int) -> tuple[bool, str]:
     """Percorre as páginas de `filtro=todos` e confere que nenhum pedido se repete nem falta. Uma
-    página que não responde 200 interrompe o percurso e reprova; com `esperado`, o número de pedidos
+    página que não responde 200 interrompe o percurso e reprova, e o número de pedidos
     distintos tem de bater."""
     vistos: list[str] = []
     pagina = 1
@@ -90,6 +90,8 @@ def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int | None) -> t
             break
         achados = RE_PEDIDO.findall(corpo)
         if not achados:
+            if pagina > 1:
+                erro = f"página {pagina} veio sem pedidos"
             break
         vistos.extend(achados)
         if f"pagina={pagina + 1}" not in corpo:
@@ -97,10 +99,9 @@ def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int | None) -> t
         pagina += 1
     distintos = len(set(vistos))
     repetidos = len(vistos) - distintos
-    ok = not erro and not repetidos and (esperado is None or distintos == esperado)
+    ok = not erro and not repetidos and distintos == esperado
     texto = f"{distintos} pedidos distintos em {pagina} páginas, {repetidos} repetidos"
-    if esperado is not None:
-        texto += f" (esperados {esperado})"
+    texto += f" (esperados {esperado})"
     if erro:
         texto += f"; {erro}"
     return ok, texto
