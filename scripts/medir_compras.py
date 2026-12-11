@@ -163,7 +163,8 @@ def main() -> int:
     parser.add_argument(
         "--esperado",
         type=int,
-        help="quantos pedidos o filtro Todos deve listar (sem: só repetição)",
+        required=True,
+        help="quantos pedidos o filtro Todos deve listar (sem o total, a perda não se prova)",
     )
     return medir(parser.parse_args())
 
