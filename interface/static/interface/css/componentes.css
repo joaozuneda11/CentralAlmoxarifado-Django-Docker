@@ -664,6 +664,19 @@ html.sem-has.teclado-aberto.js[data-gaveta] .carrinho-barra { display: none; }
 .dados dt { font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--texto-secundario); }
 .dados dd { word-break: break-word; overflow-wrap: anywhere; }
 
+/* Linha do tempo (o pedido de compra, spec 016): do mais recente para o mais antigo, a data à
+   esquerda e o fato à direita, com um filete entre eventos; até 640px a data vai acima do fato. */
+.linha-tempo { list-style: none; margin: var(--esp-2) 0 0; padding: 0; }
+.linha-tempo-evento { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: var(--esp-2); padding: 12px 0; border-top: 1px solid var(--borda); }
+.linha-tempo-evento:first-child { border-top: 0; }
+.linha-tempo-quando { font-size: 13px; font-variant-numeric: tabular-nums; padding-top: 2px; }
+.linha-tempo-corpo { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.linha-tempo-texto { margin: 0; }
+.linha-tempo-mais { padding-top: var(--esp-2); border-top: 1px solid var(--borda); }
+@media (max-width: 640px) {
+  .linha-tempo-evento { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
 /* Ações de formulário */
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2); }
 /* Ação em dois passos (`details.acao-recolhida`): o `summary` é um botão (em geral `botao botao-texto

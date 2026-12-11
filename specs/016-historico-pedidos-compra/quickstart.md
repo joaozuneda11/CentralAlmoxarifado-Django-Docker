@@ -53,6 +53,17 @@ Num pedido com dois recebimentos lançados, um cancelado e uma entrada de fora:
 5. Gere 5.000 eventos sintéticos num pedido (script local, nunca no repositório de produção) e abra: 100
    eventos e "Ver eventos anteriores"; os blocos seguintes não repetem nem pulam. → US3.8.
 
+### Voltar à versão anterior depois da 0011
+
+- Voltar a imagem (`deploy/AMBIENTES.md`) mantém o esquema e os eventos já gravados, mas a versão
+  anterior não grava a linha do tempo: o período em que ela roda fica sem eventos, e a cobertura
+  ("Histórico completo desde…") não mostra a lacuna. Anote o início e o fim da volta no registro da
+  ocorrência; reinstalar a versão nova não recompõe o que faltou.
+- Nunca `migrate compras 0010` para voltar: apaga as quatro tabelas da linha do tempo (o passo de
+  dados é `noop` só na volta). Se o esquema precisar mesmo ser revertido, faça antes o backup
+  (`backup_banco`) e um dump à parte de `compras_mudancaitempedido`, `compras_transicaopedido`,
+  `compras_classificacaopedido` e `compras_alteracaorecebimento`.
+
 ## 4. Medição de P7 (SC-007)
 
 Antes do merge do PR 1 (lista e pedido) e do PR 2 (linha do tempo), numa cópia com volume igual ou maior

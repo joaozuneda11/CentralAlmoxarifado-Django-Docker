@@ -110,5 +110,13 @@
     <div class="vazio"><p class="vazio-titulo">Nenhum recebimento neste pedido.</p></div>
     {% endif %}
   </section>
+
+  <section class="cartao" aria-labelledby="titulo-linha-tempo">
+    <h2 class="cartao-titulo" id="titulo-linha-tempo">Linha do tempo</h2>
+    <p class="texto-suave texto-pequeno">Histórico completo desde {{ inicio_historico|date:"d/m/Y" }}. Antes disso, só os fatos com data registrada.</p>
+    <ol class="linha-tempo" aria-label="Eventos do pedido, do mais recente para o mais antigo">
+      {% include "compras/_linha_do_tempo.html" %}
+    </ol>
+  </section>
 </div>
 {% endblock %}

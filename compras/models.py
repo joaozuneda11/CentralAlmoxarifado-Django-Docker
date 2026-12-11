@@ -39,6 +39,16 @@ class PedidoCompra(models.Model):
         on_delete=models.PROTECT,
         related_name="+",
     )
+    criado_por = models.ForeignKey(
+        "catalogo.Importacao",
+        verbose_name="criado por",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        help_text="A importação que viu o pedido pela primeira vez; nulo nos de antes do "
+        "histórico (spec 016).",
+    )
 
     class Meta:
         verbose_name = "pedido de compra"
@@ -578,3 +588,146 @@ class IncertoConsumido(models.Model):
                 fields=["pedido", "codigo", "entrada"], name="incerto_consumido_entrada"
             ),
         ]
+
+
+# --- Linha do tempo do pedido (spec 016, PR 2) --------------------------------------------------
+# Registros só de inserção: o código nunca os altera nem apaga, e o admin é só leitura.
+
+
+class MudancaItemPedido(models.Model):
+    """Um campo de um item que a importação viu mudar, ou a posição inicial (`antes` nulo), gravada
+    na primeira importação que vê o item depois da implantação."""
+
+    class Campo(models.TextChoices):
+        QUANTIDADE = "quantidade", "pedido"
+        ANULADO = "anulado", "anulado"
+        SUBPEDIDO = "subpedido", "subpedido"
+        JA_ENTROU = "ja_entrou", "já entrou"
+        SALDO = "saldo", "saldo"
+
+    item = models.ForeignKey(ItemPedidoCompra, on_delete=models.PROTECT, related_name="+")
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.PROTECT, related_name="+")
+    importacao = models.ForeignKey(
+        "catalogo.Importacao", on_delete=models.PROTECT, related_name="+"
+    )
+    momento = models.DateTimeField(help_text="O início da importação.")
+    campo = models.CharField(max_length=12, choices=Campo.choices)
+    antes = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    depois = models.DecimalField(max_digits=18, decimal_places=6)
+
+    class Meta:
+        verbose_name = "mudança de item de pedido"
+        verbose_name_plural = "mudanças de itens de pedido"
+        indexes = [models.Index(fields=["pedido", "momento", "id"], name="mudanca_item_tempo")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["item", "importacao", "campo"], name="mudanca_item_unica"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.item} · {self.campo}"
+
+
+class TransicaoPedido(models.Model):
+    """O pedido ou o item que saiu do relatório ou voltou a ele."""
+
+    class Tipo(models.TextChoices):
+        SAIU = "SAIU", "Saiu da importação"
+        VOLTOU = "VOLTOU", "Voltou à importação"
+        ITEM_AUSENTE = "ITEM_AUSENTE", "Item ausente"
+        ITEM_VOLTOU = "ITEM_VOLTOU", "Item voltou"
+        EXCLUIDO = "EXCLUIDO", "Excluído do SCPI"  # gravado só a partir do PR 4
+
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.PROTECT, related_name="+")
+    item = models.ForeignKey(
+        ItemPedidoCompra, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    importacao = models.ForeignKey(
+        "catalogo.Importacao", on_delete=models.PROTECT, related_name="+"
+    )
+    momento = models.DateTimeField(help_text="O início da importação.")
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+
+    class Meta:
+        verbose_name = "transição de pedido"
+        verbose_name_plural = "transições de pedido"
+        indexes = [models.Index(fields=["pedido", "momento", "id"], name="transicao_pedido_tempo")]
+
+    def __str__(self):
+        return f"{self.pedido} · {self.get_tipo_display()}"
+
+
+class ClassificacaoPedido(models.Model):
+    """A situação calculada do pedido quando ela muda, depois de uma importação ou de um serviço de
+    recebimento (research R10). A última de cada pedido é a referência da comparação."""
+
+    class Tipo(models.TextChoices):
+        INICIAL = "INICIAL", "Inicial"
+        MUDOU = "MUDOU", "Mudou"
+        CONFIRMADA = "CONFIRMADA", "Conclusão confirmada pelo SCPI"
+        REVISTA = "REVISTA", "Classificação revista"
+
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.PROTECT, related_name="+")
+    momento = models.DateTimeField()
+    importacao = models.ForeignKey(
+        "catalogo.Importacao", null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    recebimento = models.ForeignKey(
+        Recebimento, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    situacao = models.CharField("situação", max_length=24)
+    origem = models.CharField(max_length=10)
+    anterior = models.CharField(max_length=24, blank=True)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+
+    class Meta:
+        verbose_name = "classificação de pedido"
+        verbose_name_plural = "classificações de pedido"
+        indexes = [
+            models.Index(fields=["pedido", "momento", "id"], name="classificacao_pedido_tempo")
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(importacao__isnull=False, recebimento__isnull=True)
+                | models.Q(importacao__isnull=True, recebimento__isnull=False),
+                name="classificacao_uma_causa",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.pedido} · {self.situacao}"
+
+
+class AlteracaoRecebimento(models.Model):
+    """Uma edição, um cancelamento ou a requisição informada no "É esta" de um recebimento. O
+    `legado` vem da migration `compras/0011`, a partir do `alterado_em` que existia; o código nunca
+    o grava. A edição que troca a NF guarda a de antes (`nf_anterior`), para a linha do tempo
+    mostrar a NF da preparação; no `INFORMADO`, o `motivo` é o número da requisição."""
+
+    class Tipo(models.TextChoices):
+        ALTERADO = "ALTERADO", "Alterado"
+        CANCELADO = "CANCELADO", "Cancelado"
+        INFORMADO = "INFORMADO", "Requisição informada"
+
+    recebimento = models.ForeignKey(Recebimento, on_delete=models.PROTECT, related_name="+")
+    pedido = models.ForeignKey(PedidoCompra, on_delete=models.PROTECT, related_name="+")
+    versao = models.PositiveIntegerField("versão")
+    momento = models.DateTimeField()
+    autor = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    legado = models.BooleanField(default=False)
+    tipo = models.CharField(max_length=10, choices=Tipo.choices)
+    motivo = models.CharField(max_length=300, blank=True)
+    nf_anterior = models.CharField("NF anterior", max_length=12, blank=True)
+
+    class Meta:
+        verbose_name = "alteração de recebimento"
+        verbose_name_plural = "alterações de recebimento"
+        indexes = [
+            models.Index(fields=["pedido", "momento", "id"], name="alteracao_recebimento_tempo")
+        ]
+
+    def __str__(self):
+        return f"{self.recebimento} · {self.get_tipo_display()} (versão {self.versao})"

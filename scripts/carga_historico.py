@@ -8,7 +8,8 @@ fornecedores e entradas feitas fora do Central. Os dados são inventados (nenhum
     uv run python scripts/carga_historico.py --pedidos 3000 --nfs-repetidas 50
 
 Imprime, no fim, uma NF repetida e uma busca sem resultado no filtro atual, para o
-`scripts/medir_compras.py`. A linha do tempo (5.000 eventos num pedido) chega com o PR 2.
+`scripts/medir_compras.py`, e o pedido com `--eventos` eventos na linha do tempo (o
+`--pedido` da medição).
 """
 
 from __future__ import annotations
@@ -43,6 +44,9 @@ def main() -> int:
     parser.add_argument("--itens", type=int, default=4, help="itens por pedido")
     parser.add_argument("--nfs-repetidas", type=int, default=50)
     parser.add_argument("--semente", type=int, default=16)
+    parser.add_argument(
+        "--eventos", type=int, default=5000, help="eventos na linha do tempo de um pedido"
+    )
     args = parser.parse_args()
     random.seed(args.semente)
     gerar(args)
@@ -232,8 +236,78 @@ def gerar(args) -> None:
                 itens=[{"codigo": item.codigo, "quantidade": "1"}],
             )
     print(f"{len(pedidos)} pedidos, {len(itens)} itens, {len(recebimentos)} recebimentos lançados.")
+    if args.eventos:
+        alvo = pedidos[0]
+        linha_do_tempo(alvo, itens_por_pedido[alvo.pk], args.eventos, atual)
+        print(f"Pedido com {args.eventos} eventos na linha do tempo: --pedido {alvo.pk}")
     print("NF repetida entre fornecedores: 500000")
     print('Busca vazia no filtro atual, com a contagem: q="FORNECEDOR SINTÉTICO", filtro=anulados')
+
+
+def linha_do_tempo(pedido, itens, total: int, importacao) -> None:
+    """`total` eventos no pedido, das fontes gravadas pela importação: mudanças de item (um evento
+    por importação e item, com dois campos), saídas e voltas e classificações, espalhados por um
+    ano, com empates de instante."""
+    from django.utils import timezone
+
+    from catalogo.models import Importacao
+    from compras.models import ClassificacaoPedido, MudancaItemPedido, TransicaoPedido
+
+    inicio = timezone.now() - timedelta(days=365)
+    mudancas, transicoes, classificacoes = [], [], []
+    importacoes: list = []
+    for i in range(total):
+        momento = inicio + timedelta(hours=i // 3)
+        tipo = i % 3
+        if tipo == 0:
+            # Cada mudança de item precisa da sua importação: a única (item, importação, campo). No
+            # instante da mudança (antes da carga atual) e no exercício do pedido: a última
+            # importação continua a da carga, e as reservas da medição não mudam.
+            imp = Importacao.objects.create(
+                tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+                situacao=Importacao.Situacao.SUCESSO,
+                inicio=momento,
+                fim=momento,
+                exercicio=pedido.exercicio,
+            )
+            importacoes.append(imp)
+            item = itens[i % len(itens)]
+            for campo, antes, depois in (("ja_entrou", i, i + 1), ("saldo", i + 1, i)):
+                mudancas.append(
+                    MudancaItemPedido(
+                        item=item,
+                        pedido=pedido,
+                        importacao=imp,
+                        momento=momento,
+                        campo=campo,
+                        antes=antes,
+                        depois=depois,
+                    )
+                )
+        elif tipo == 1:
+            transicoes.append(
+                TransicaoPedido(
+                    pedido=pedido,
+                    importacao=importacao,
+                    momento=momento,
+                    tipo=("SAIU", "VOLTOU")[(i // 3) % 2],
+                )
+            )
+        else:
+            classificacoes.append(
+                ClassificacaoPedido(
+                    pedido=pedido,
+                    importacao=importacao,
+                    momento=momento,
+                    situacao="com_saldo",
+                    origem="scpi",
+                    anterior="nao_confirmada",
+                    tipo="MUDOU",
+                )
+            )
+    MudancaItemPedido.objects.bulk_create(mudancas, batch_size=1000)
+    TransicaoPedido.objects.bulk_create(transicoes, batch_size=1000)
+    ClassificacaoPedido.objects.bulk_create(classificacoes, batch_size=1000)
 
 
 if __name__ == "__main__":

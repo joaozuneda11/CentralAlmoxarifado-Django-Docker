@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import CharField, Count, OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce
+from django.db.models import CharField, Count, F, OuterRef, Q, Subquery, Value, Window
+from django.db.models.functions import Coalesce, Lag
 from django.utils import timezone
 
 from catalogo.models import Importacao, Material
@@ -790,3 +790,415 @@ def entregas_do_pedido(pedido: PedidoCompra, itens: list[ItemPedidoCompra] | Non
         recebimentos,
         externas,
     )
+
+
+# --- Spec 016: linha do tempo do pedido (PR 2) ---------------------------------------------------
+
+# Sem nenhum registro da linha do tempo no banco, a cobertura começa na data da migration
+# `compras/0011` (contrato `linha-do-tempo.md`, FR-019).
+INICIO_HISTORICO_PADRAO = date(2026, 12, 11)
+
+
+def inicio_do_historico() -> date:
+    """A data do primeiro registro de linha do tempo gravado (a primeira importação ou o primeiro
+    serviço de recebimento depois da implantação). Pela chave primária: nada percorre a tabela
+    (na das alterações, o índice da chave com o filtro do `legado`, que só a migration gravou)."""
+    from compras.models import AlteracaoRecebimento, ClassificacaoPedido, MudancaItemPedido
+
+    primeiros = [
+        m.objects.order_by("pk").values_list("momento", flat=True).first()
+        for m in (MudancaItemPedido, ClassificacaoPedido)
+    ]
+    # A edição de um recebimento pode ser o primeiro registro; o legado (da migration) não conta.
+    primeiros.append(
+        AlteracaoRecebimento.objects.filter(legado=False)
+        .order_by("pk")
+        .values_list("momento", flat=True)
+        .first()
+    )
+    momentos = [m for m in primeiros if m is not None]
+    return timezone.localdate(min(momentos)) if momentos else INICIO_HISTORICO_PADRAO
+
+
+def _tupla_menor(campos: tuple[str, ...], valores: tuple[int, ...]) -> Q:
+    """`(campos) < (valores)` na ordem lexicográfica."""
+    resultado = Q(pk__in=[])
+    iguais: dict = {}
+    for campo, valor in zip(campos, valores, strict=True):
+        resultado |= Q(**iguais, **{f"{campo}__lt": valor})
+        iguais[campo] = valor
+    return resultado
+
+
+def _abaixo(antes, tipo: str, campo: str, ids: tuple[str, ...], *, so_data: bool = False) -> Q:
+    """O filtro dos eventos de uma fonte abaixo do cursor, na mesma chave de `historico.chave`:
+    `campo` é o instante (ou a data, na fonte só com data) e `ids` os campos do identificador."""
+    from datetime import datetime, time, timedelta
+
+    from compras.historico import ORDEM_DO_TIPO
+
+    if antes is None:
+        return Q()
+    data, cursor_so_data, hora, ordem, ident = antes
+    minha = ORDEM_DO_TIPO[tipo]
+    if so_data:
+        if not cursor_so_data:
+            return Q(**{f"{campo}__lt": data})  # o só com data é do fim do dia
+        limite = data
+    elif cursor_so_data:
+        fim = timezone.make_aware(datetime.combine(data + timedelta(days=1), time.min))
+        return Q(**{f"{campo}__lt": fim})
+    else:
+        limite = timezone.make_aware(datetime.combine(data, hora))
+    if minha < ordem:
+        return Q(**{f"{campo}__lte": limite})
+    if minha > ordem:
+        return Q(**{f"{campo}__lt": limite})
+    return Q(**{f"{campo}__lt": limite}) | (Q(**{campo: limite}) & _tupla_menor(ids, ident))
+
+
+def _nome(usuario) -> str:
+    if usuario is None:
+        return ""
+    return usuario.get_full_name() or usuario.username
+
+
+def _quando(momento):
+    local = timezone.localtime(momento)
+    return local.date(), local.time()
+
+
+def _numero(valor) -> str:
+    """O valor gravado com todas as casas (o 07.13 traz até 6), sem zeros à direita, em pt-BR."""
+    t = f"{Decimal(str(valor)):f}"
+    if "." in t:
+        t = t.rstrip("0").rstrip(".")
+    return t.replace(".", ",")
+
+
+def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
+    """O bloco da linha do tempo abaixo do cursor `antes` (o topo, sem ele) e o cursor do próximo,
+    se houver. Cada fonte traz no máximo `TAMANHO_BLOCO + 1` eventos abaixo do cursor, pelos
+    índices `(pedido, momento, id)`; nos agrupados, o limite vale para os grupos."""
+    from django.urls import reverse
+
+    from compras import historico
+    from compras import situacao as regra
+    from compras.historico import Evento
+    from compras.models import (
+        AlteracaoRecebimento,
+        ClassificacaoPedido,
+        EntradaForaDoCentral,
+        MudancaItemPedido,
+        TentativaEntrada,
+        TransicaoPedido,
+    )
+
+    limite = historico.TAMANHO_BLOCO + 1
+    eventos: list[Evento] = []
+
+    def link(recebimento_id: int) -> str:
+        return reverse("compras:recebimento", args=[recebimento_id])
+
+    def rc(recebimento_id: int) -> str:
+        return f"RC-{recebimento_id:04d}"
+
+    # Visto pela primeira vez, ou o início da cobertura no pedido legado.
+    if pedido.criado_por_id:
+        criado = Importacao.objects.get(pk=pedido.criado_por_id).inicio
+        dia, hora = _quando(criado)
+        eventos.append(
+            Evento(
+                dia,
+                hora,
+                "visto",
+                (pedido.pk,),
+                f"Visto pela primeira vez na importação de {dia:%d/%m/%Y}",
+            )
+        )
+    else:
+        from datetime import time
+
+        dia = inicio_do_historico()
+        eventos.append(
+            Evento(dia, time.min, "legado", (pedido.pk,), f"Visto desde antes de {dia:%d/%m/%Y}")
+        )
+
+    # Posição inicial e mudanças: um evento por (importação, item).
+    for tipo, inicial in (("posicao_inicial", True), ("mudanca", False)):
+        base = MudancaItemPedido.objects.filter(pedido=pedido, antes__isnull=inicial)
+        grupos = list(
+            base.filter(_abaixo(antes, tipo, "momento", ("importacao_id", "item_id")))
+            .values_list("momento", "importacao_id", "item_id")
+            .distinct()
+            .order_by("-momento", "-importacao_id", "-item_id")[:limite]
+        )
+        if not grupos:
+            continue
+        chaves = {(imp, item) for _, imp, item in grupos}
+        linhas: dict[tuple[int, int], list] = defaultdict(list)
+        for m in base.filter(
+            importacao_id__in={c[0] for c in chaves}, item_id__in={c[1] for c in chaves}
+        ).select_related("item"):
+            if (m.importacao_id, m.item_id) in chaves:
+                linhas[(m.importacao_id, m.item_id)].append(m)
+        ordem_campos = [c for c, _ in MudancaItemPedido.Campo.choices]
+        for (imp, item_id), registros in linhas.items():
+            registros.sort(key=lambda m: ordem_campos.index(m.campo))
+            dia, hora = _quando(registros[0].momento)
+            numero = registros[0].item.item
+            if inicial:
+                partes = ", ".join(
+                    f"{m.get_campo_display()} {_numero(m.depois)}" for m in registros
+                )
+                texto = f"Posição inicial do item {numero}: {partes}"
+            else:
+                partes = "; ".join(
+                    f"{m.get_campo_display()} {_numero(m.antes)} → {_numero(m.depois)}"
+                    for m in registros
+                )
+                texto = f"Item {numero}: {partes}"
+            eventos.append(Evento(dia, hora, tipo, (imp, item_id), texto))
+
+    # Saídas e voltas do pedido e do item.
+    textos_transicao = {
+        TransicaoPedido.Tipo.SAIU: ("saiu", lambda t: "Saiu da importação"),
+        TransicaoPedido.Tipo.VOLTOU: ("voltou", lambda t: "Voltou à importação"),
+        TransicaoPedido.Tipo.ITEM_AUSENTE: (
+            "item_ausente",
+            lambda t: f"Item {t.item.item} ausente do relatório",
+        ),
+        TransicaoPedido.Tipo.ITEM_VOLTOU: (
+            "item_voltou",
+            lambda t: f"Item {t.item.item} voltou ao relatório",
+        ),
+        TransicaoPedido.Tipo.EXCLUIDO: ("excluido", lambda t: "Excluído do SCPI"),
+    }
+    for codigo, (tipo, texto) in textos_transicao.items():
+        for t in (
+            TransicaoPedido.objects.filter(pedido=pedido, tipo=codigo)
+            .filter(_abaixo(antes, tipo, "momento", ("id",)))
+            .select_related("item")
+            .order_by("-momento", "-id")[:limite]
+        ):
+            eventos.append(Evento(*_quando(t.momento), tipo, (t.pk,), texto(t)))
+
+    # Classificação.
+    def rotulo(codigo: str) -> str:
+        return regra.ROTULOS.get(codigo, codigo)
+
+    for c in (
+        ClassificacaoPedido.objects.filter(pedido=pedido)
+        .filter(_abaixo(antes, "classificacao", "momento", ("id",)))
+        .order_by("-momento", "-id")[:limite]
+    ):
+        if c.tipo == ClassificacaoPedido.Tipo.INICIAL:
+            texto = f"Situação registrada: {rotulo(c.situacao)}"
+        elif c.tipo == ClassificacaoPedido.Tipo.CONFIRMADA:
+            texto = "Conclusão confirmada pelo SCPI"
+        elif c.tipo == ClassificacaoPedido.Tipo.REVISTA:
+            texto = f"Classificação revista: {rotulo(c.anterior)} → {rotulo(c.situacao)}"
+        else:
+            texto = f"Situação: {rotulo(c.anterior)} → {rotulo(c.situacao)}"
+        detalhe = []
+        if c.origem == regra.ORIGEM_DEDUZIDA:
+            detalhe.append("deduzida pelos recebimentos")
+        if c.recebimento_id:
+            detalhe.append(f"depois do {rc(c.recebimento_id)}")
+        eventos.append(
+            Evento(*_quando(c.momento), "classificacao", (c.pk,), texto, "; ".join(detalhe))
+        )
+
+    # Recebimentos: preparado, alterado, cancelado, lançado à mão.
+    preparados = list(
+        Recebimento.objects.filter(pedido=pedido)
+        .filter(_abaixo(antes, "preparado", "preparado_em", ("id",)))
+        .select_related("preparado_por")
+        .order_by("-preparado_em", "-id")[:limite]
+    )
+    # A NF da preparação: a de antes da primeira edição que a trocou, senão a de hoje.
+    nf_da_preparacao: dict[int, str] = {}
+    for recebimento_id, nf in (
+        AlteracaoRecebimento.objects.filter(recebimento_id__in=[r.pk for r in preparados])
+        .exclude(nf_anterior="")
+        .order_by("-momento", "-id")
+        .values_list("recebimento_id", "nf_anterior")
+    ):
+        nf_da_preparacao[recebimento_id] = nf
+    for r in preparados:
+        nf = nf_da_preparacao.get(r.pk, r.nf)
+        eventos.append(
+            Evento(
+                *_quando(r.preparado_em),
+                "preparado",
+                (r.pk,),
+                f"{r.rotulo} preparado por {_nome(r.preparado_por)} (NF {nf})",
+                link=link(r.pk),
+            )
+        )
+    for tipo, codigo in (
+        ("alterado", AlteracaoRecebimento.Tipo.ALTERADO),
+        ("cancelado", AlteracaoRecebimento.Tipo.CANCELADO),
+        ("informado", AlteracaoRecebimento.Tipo.INFORMADO),
+    ):
+        for a in (
+            AlteracaoRecebimento.objects.filter(pedido=pedido, tipo=codigo)
+            .filter(_abaixo(antes, tipo, "momento", ("id",)))
+            .select_related("autor")
+            .order_by("-momento", "-id")[:limite]
+        ):
+            dia, hora = _quando(a.momento)
+            if tipo == "alterado" and a.legado:
+                texto = (
+                    f"{rc(a.recebimento_id)}: última alteração em {dia:%d/%m/%Y}, "
+                    "anterior ao histórico"
+                )
+            elif tipo == "alterado":
+                texto = f"{rc(a.recebimento_id)} alterado por {_nome(a.autor)} (versão {a.versao})"
+                if a.nf_anterior:
+                    texto = f"{texto}: NF {a.nf_anterior} trocada"
+            elif tipo == "informado":
+                texto = (
+                    f"{rc(a.recebimento_id)} ligado à requisição {a.motivo} por {_nome(a.autor)} "
+                    "(a hora da entrada no SCPI não é conhecida)"
+                )
+            else:
+                quem = f" por {_nome(a.autor)}" if a.autor_id else ""
+                texto = f"{rc(a.recebimento_id)} cancelado{quem}: {a.motivo}"
+            detalhe = "registro anterior ao histórico" if a.legado and tipo == "cancelado" else ""
+            eventos.append(Evento(dia, hora, tipo, (a.pk,), texto, detalhe, link(a.recebimento_id)))
+    for r in (
+        Recebimento.objects.filter(
+            pedido=pedido, via=Recebimento.Via.MANUAL, lancado_em__isnull=False
+        )
+        .filter(_abaixo(antes, "lancado_manual", "lancado_em", ("id",)))
+        .order_by("-lancado_em", "-id")[:limite]
+    ):
+        eventos.append(
+            Evento(
+                *_quando(r.lancado_em),
+                "lancado_manual",
+                (r.pk,),
+                f"{r.rotulo} ligado à requisição {r.requisicao_scpi} à mão",
+                link=link(r.pk),
+            )
+        )
+
+    # Tentativas do robô.
+    Resultado = TentativaEntrada.Resultado
+    for t in (
+        TentativaEntrada.objects.filter(recebimento__pedido=pedido)
+        .filter(_abaixo(antes, "tentativa", "momento", ("id",)))
+        .select_related("recebimento")
+        .order_by("-momento", "-id")[:limite]
+    ):
+        nome, detalhe = t.recebimento.rotulo, ""
+        manual = t.recebimento.via == Recebimento.Via.MANUAL
+        informada = "informada" in (t.foto or {})
+        if t.resultado == Resultado.LANCADA and not manual and not informada:
+            texto = f"{nome} lançado pelo robô, requisição {t.requisicao}"
+        elif t.resultado in (Resultado.LANCADA, Resultado.VERIFICAR):
+            texto = f"{nome} em verificação"
+        elif t.resultado == Resultado.ERRO:
+            texto = f"{nome} com erro"
+        elif "liberada" in (t.foto or {}):
+            texto, detalhe = f"{nome} liberado para relançar", str(t.foto["liberada"])
+        else:
+            texto = f"{nome}: tentativa ignorada, o recebimento mudou antes do lançamento"
+        eventos.append(
+            Evento(
+                *_quando(t.momento), "tentativa", (t.pk,), texto, detalhe, link(t.recebimento_id)
+            )
+        )
+
+    # Conferências: o primeiro veredito conclusivo de cada recebimento e cada mudança. A escolha é
+    # do banco (o veredito anterior pela função de janela `LAG`, por recebimento); só depois vêm o
+    # cursor e o limite, que antes da janela mudariam qual é o anterior.
+    Veredito = ConferenciaRecebimento.Veredito
+    conclusivas = (
+        ConferenciaRecebimento.objects.filter(
+            recebimento__pedido=pedido,
+            tipo__in=[ConferenciaRecebimento.Tipo.LANCAMENTO, ConferenciaRecebimento.Tipo.REVISAO],
+        )
+        .exclude(veredito=Veredito.AGUARDANDO)
+        .annotate(
+            # Sem o `default` do LAG, que o MariaDB não aceita: o primeiro vem nulo.
+            veredito_anterior=Coalesce(
+                Window(
+                    Lag("veredito"),
+                    partition_by=[F("recebimento_id")],
+                    order_by=[F("criada_em").asc(), F("id").asc()],
+                ),
+                Value(""),
+            )
+        )
+        .exclude(veredito_anterior=F("veredito"))
+        .values("pk")
+    )
+    for pk, recebimento_id, veredito, criada in (
+        ConferenciaRecebimento.objects.filter(pk__in=Subquery(conclusivas))
+        .filter(_abaixo(antes, "conferencia", "criada_em", ("id",)))
+        .order_by("-criada_em", "-id")
+        .values_list("pk", "recebimento_id", "veredito", "criada_em")[:limite]
+    ):
+        dia, hora = _quando(criada)
+        eventos.append(
+            Evento(
+                dia,
+                hora,
+                "conferencia",
+                (pk,),
+                f"Conferência do {rc(recebimento_id)}: {Veredito(veredito).label}",
+                link=link(recebimento_id),
+            )
+        )
+
+    # Entradas de fora do Central: só a data (DATAE).
+    for e in (
+        EntradaForaDoCentral.objects.filter(pedido=pedido)
+        .filter(_abaixo(antes, "fora", "requisicao__data_entrada", ("id",), so_data=True))
+        .select_related("requisicao")
+        .order_by("-requisicao__data_entrada", "-id")[:limite]
+    ):
+        req = e.requisicao
+        eventos.append(
+            Evento(
+                req.data_entrada,
+                None,
+                "fora",
+                (e.pk,),
+                f"Entrada fora do Central: requisição {req.requisicao}, NF {req.nf or '—'}",
+            )
+        )
+
+    # Travas.
+    for t in (
+        TravaPedido.objects.filter(pedido=pedido)
+        .filter(_abaixo(antes, "trava", "criada_em", ("id",)))
+        .order_by("-criada_em", "-id")[:limite]
+    ):
+        eventos.append(
+            Evento(
+                *_quando(t.criada_em),
+                "trava",
+                (t.pk,),
+                f"Travado: {t.get_motivo_display()}",
+                t.detalhe,
+            )
+        )
+    for t in (
+        TravaPedido.objects.filter(pedido=pedido, destravada_em__isnull=False)
+        .filter(_abaixo(antes, "destrava", "destravada_em", ("id",)))
+        .select_related("destravada_por")
+        .order_by("-destravada_em", "-id")[:limite]
+    ):
+        eventos.append(
+            Evento(
+                *_quando(t.destravada_em),
+                "destrava",
+                (t.pk,),
+                f"Destravado por {_nome(t.destravada_por)}: {t.motivo_destrave}",
+            )
+        )
+
+    return historico.cortar(eventos, antes)

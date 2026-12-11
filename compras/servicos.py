@@ -14,8 +14,9 @@ from uuid import UUID
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from compras import consultas, regras
+from compras import classificacao, consultas, regras
 from compras.models import (
+    AlteracaoRecebimento,
     IncertoConsumido,
     ItemRecebimento,
     PedidoCompra,
@@ -316,6 +317,7 @@ def editar_recebimento(
             )
         try:
             with transaction.atomic():
+                nf_anterior = recebimento.nf if recebimento.nf != numero_nf else ""
                 recebimento.nf = numero_nf
                 recebimento.chave_nf = nova_chave
                 recebimento.data_recebimento = data_recebimento
@@ -326,6 +328,12 @@ def editar_recebimento(
                 recebimento.alterado_por = usuario
                 recebimento.alterado_em = timezone.now()
                 recebimento.save()
+                _registrar_alteracao(
+                    recebimento,
+                    usuario,
+                    AlteracaoRecebimento.Tipo.ALTERADO,
+                    nf_anterior=nf_anterior,
+                )
         except IntegrityError:
             usada = _nf_usada_por(pedido, nf, ignorar=recebimento.pk) or "outro recebimento"
             texto = f"A NF {numero_nf} deste fornecedor já está no recebimento {usada}."
@@ -356,7 +364,7 @@ def cancelar_recebimento(recebimento_id: int, usuario, *, motivo: str) -> Respos
         travados = _travar_recebimento(recebimento_id)
         if travados is None:
             return Resposta(False, "Recebimento não encontrado.", motivo="nao_encontrado")
-        _, recebimento = travados
+        pedido, recebimento = travados
         if tem_tentativa(recebimento):
             return Resposta(False, MENSAGEM_TENTATIVA, recebimento=recebimento, motivo="tentativa")
         if recebimento.status not in ABERTOS_PARA_EDITAR:
@@ -373,6 +381,7 @@ def cancelar_recebimento(recebimento_id: int, usuario, *, motivo: str) -> Respos
             )
         limite = Recebimento._meta.get_field("motivo_cancelamento").max_length
         reservada = _ja_foi_ao_salvar(recebimento)
+        classificacao.garantir_inicial(pedido, recebimento)
         recebimento.status = Recebimento.Status.CANCELADO
         if not reservada:
             recebimento.chave_nf = None
@@ -381,9 +390,30 @@ def cancelar_recebimento(recebimento_id: int, usuario, *, motivo: str) -> Respos
         recebimento.alterado_por = usuario
         recebimento.alterado_em = timezone.now()
         recebimento.save()
+        _registrar_alteracao(recebimento, usuario, AlteracaoRecebimento.Tipo.CANCELADO)
+        classificacao.registrar_pedido(pedido, recebimento)
     final = f"{recebimento.rotulo} cancelado"
     final += "; a NF continua reservada (o robô já tentou lançá-lo)." if reservada else "."
     return Resposta(True, final, recebimento=recebimento)
+
+
+def _registrar_alteracao(
+    recebimento: Recebimento, usuario, tipo: str, *, nf_anterior: str = ""
+) -> None:
+    """A edição ou o cancelamento, para a linha do tempo (spec 016): o recebimento só guarda a
+    última alteração. A edição que troca a NF guarda a de antes."""
+    AlteracaoRecebimento.objects.create(
+        recebimento=recebimento,
+        pedido_id=recebimento.pedido_id,
+        versao=recebimento.versao,
+        momento=recebimento.alterado_em,
+        autor=usuario,
+        tipo=tipo,
+        motivo=recebimento.motivo_cancelamento
+        if tipo == AlteracaoRecebimento.Tipo.CANCELADO
+        else "",
+        nf_anterior=nf_anterior,
+    )
 
 
 def travar_pedido(pedido_id: int, motivo: str, detalhe: str = "", **origem) -> TravaPedido:
@@ -486,7 +516,10 @@ def _resolver(recebimento_id, usuario, acao, requisicao_id, conferi, motivo, con
         )
     quem = f"por {usuario.username} em {timezone.localtime(agora):%d/%m/%Y %H:%M}"
     if acao == "e_esta":
-        return _e_esta(recebimento, requisicao_id, quem, agora)
+        resposta = _e_esta(pedido, recebimento, requisicao_id, usuario, quem, agora)
+        if resposta.ok:
+            classificacao.registrar_pedido(pedido, recebimento)
+        return resposta
     motivo = (motivo or "").strip()
     if acao == "liberar" and not conferi:
         return Resposta(
@@ -508,6 +541,7 @@ def _resolver(recebimento_id, usuario, acao, requisicao_id, conferi, motivo, con
     faltas = consultas.liberacao(recebimento)
     if faltas:
         return Resposta(False, " ".join(faltas), recebimento=recebimento, motivo="provas")
+    classificacao.garantir_inicial(pedido, recebimento)
     if acao == "liberar":
         recebimento.status = Recebimento.Status.PREPARADO
         recebimento.mensagem = f"Liberado para relançar {quem}."
@@ -538,10 +572,13 @@ def _resolver(recebimento_id, usuario, acao, requisicao_id, conferi, motivo, con
     recebimento.alterado_por = usuario
     recebimento.alterado_em = agora
     recebimento.save()
+    if acao == "cancelar":
+        _registrar_alteracao(recebimento, usuario, AlteracaoRecebimento.Tipo.CANCELADO)
+    classificacao.registrar_pedido(pedido, recebimento)
     return Resposta(True, final, recebimento=recebimento)
 
 
-def _e_esta(recebimento, requisicao_id, quem, agora) -> Resposta:
+def _e_esta(pedido, recebimento, requisicao_id, usuario, quem, agora) -> Resposta:
     """Liga ao recebimento a requisição que é uma candidata dele e que não é de outro."""
     from compras.models import CandidataEntrada
 
@@ -577,6 +614,7 @@ def _e_esta(recebimento, requisicao_id, quem, agora) -> Resposta:
             motivo="ligada",
         )
     inicio = candidata.conferencia.extracao.importacao.inicio
+    classificacao.garantir_inicial(pedido, recebimento)
     recebimento.status = Recebimento.Status.LANCADO
     recebimento.requisicao_scpi = numero
     # `lancado_em` é o momento da resolução, não o da entrada (o Salvar incerto foi antes, numa
@@ -588,9 +626,24 @@ def _e_esta(recebimento, requisicao_id, quem, agora) -> Resposta:
     recebimento.mensagem = f"Requisição {numero} informada {quem}."
     recebimento.versao += 1
     recebimento.save()
-    TentativaEntrada.objects.filter(
+    # A tentativa passa a lançada, com a marca de que o número foi informado por uma pessoa: a hora
+    # do Salvar continua incerta, e a linha do tempo não a mostra como lançamento do robô.
+    for tentativa in TentativaEntrada.objects.filter(
         recebimento=recebimento, resultado=TentativaEntrada.Resultado.VERIFICAR
-    ).update(resultado=TentativaEntrada.Resultado.LANCADA, requisicao=numero)
+    ):
+        tentativa.resultado = TentativaEntrada.Resultado.LANCADA
+        tentativa.requisicao = numero
+        tentativa.foto = {**(tentativa.foto or {}), "informada": numero}
+        tentativa.save(update_fields=["resultado", "requisicao", "foto"])
+    AlteracaoRecebimento.objects.create(
+        recebimento=recebimento,
+        pedido_id=recebimento.pedido_id,
+        versao=recebimento.versao,
+        momento=agora,
+        autor=usuario,
+        tipo=AlteracaoRecebimento.Tipo.INFORMADO,
+        motivo=numero,
+    )
     return Resposta(
         True, f"{recebimento.rotulo}: requisição {numero} registrada.", recebimento=recebimento
     )
@@ -605,7 +658,7 @@ def ligar_a_mao(recebimento_id: int, requisicao: str, visivel_desde) -> Resposta
         travados = _travar_recebimento(recebimento_id)
         if travados is None:
             return Resposta(False, "Recebimento não encontrado.", motivo="nao_encontrado")
-        _, recebimento = travados
+        pedido, recebimento = travados
         if recebimento.status not in (
             Recebimento.Status.PREPARADO,
             Recebimento.Status.ERRO,
@@ -615,6 +668,7 @@ def ligar_a_mao(recebimento_id: int, requisicao: str, visivel_desde) -> Resposta
                 False, "O recebimento não está aberto.", recebimento=recebimento, motivo="estado"
             )
         agora = timezone.now()
+        classificacao.garantir_inicial(pedido, recebimento)
         recebimento.status = Recebimento.Status.LANCADO
         recebimento.requisicao_scpi = requisicao
         recebimento.lancado_em = agora
@@ -626,6 +680,7 @@ def ligar_a_mao(recebimento_id: int, requisicao: str, visivel_desde) -> Resposta
         TentativaEntrada.objects.filter(
             recebimento=recebimento, resultado=TentativaEntrada.Resultado.VERIFICAR
         ).update(resultado=TentativaEntrada.Resultado.LANCADA, requisicao=requisicao)
+        classificacao.registrar_pedido(pedido, recebimento)
     return Resposta(
         True, f"{recebimento.rotulo} ligado à requisição {requisicao}.", recebimento=recebimento
     )
