@@ -230,6 +230,62 @@ def test_cada_fonte_aparece_com_o_texto_do_contrato(pedido, usuario):
 
 
 @pytest.mark.django_db
+def test_a_preparacao_mostra_a_nf_de_entao_e_a_edicao_a_troca(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10"}, nf="1234")
+    item = pedido.itens.get(item=1)
+    assert servicos.editar_recebimento(
+        r.pk,
+        usuario,
+        versao=1,
+        nf="999",
+        data_recebimento=r.data_recebimento,
+        itens={item.pk: "10"},
+    ).ok
+    assert servicos.editar_recebimento(
+        r.pk,
+        usuario,
+        versao=2,
+        nf="888",
+        data_recebimento=r.data_recebimento,
+        itens={item.pk: "10"},
+    ).ok
+    textos = _textos(pedido)
+    nome = usuario.get_full_name() or usuario.username
+    assert f"{r.rotulo} preparado por {nome} (NF 1234)" in textos
+    assert f"{r.rotulo} alterado por {nome} (versão 2): NF 1234 trocada" in textos
+    assert f"{r.rotulo} alterado por {nome} (versão 3): NF 999 trocada" in textos
+
+
+@pytest.mark.django_db
+def test_conferencias_mostram_a_primeira_e_cada_mudanca_mesmo_a_volta(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10"})
+    for veredito in ("COMPROVADO", "COMPROVADO", "DIVERGENTE", "DIVERGENTE", "COMPROVADO"):
+        ConferenciaRecebimento.objects.create(
+            recebimento=r,
+            extracao=ExtracaoEntradas.objects.create(
+                importacao=Importacao.objects.create(tipo="ENTRADAS", situacao="SUCESSO"),
+                motivo="MANUAL",
+            ),
+            tipo="REVISAO",
+            veredito=veredito,
+        )
+    conferencias = [t for t in _textos(pedido) if t.startswith("Conferência")]
+    assert conferencias == [
+        f"Conferência do {r.rotulo}: Comprovado",
+        f"Conferência do {r.rotulo}: Divergente",
+        f"Conferência do {r.rotulo}: Comprovado",
+    ]
+
+
+def test_os_valores_do_historico_mostram_todas_as_casas():
+    from decimal import Decimal
+
+    assert consultas._numero(Decimal("1.000001")) == "1,000001"
+    assert consultas._numero(Decimal("60.000000")) == "60"
+    assert consultas._numero(Decimal("0.500000")) == "0,5"
+
+
+@pytest.mark.django_db
 def test_tentativa_lancada_pelo_robo(pedido, usuario):
     r = preparar(pedido, usuario, {1: "10"})
     Recebimento.objects.filter(pk=r.pk).update(
@@ -297,6 +353,11 @@ def test_rota_exige_a_permissao_e_recusa_cursor_invalido(client, pedido, usuario
     cursor = historico.cursor((timezone.localdate() + timedelta(days=1), 1, time.min, 0, (0,)))
     resposta = client.get(url, {"antes": cursor})
     assert resposta.status_code == 200 and "Visto pela primeira vez" in resposta.content.decode()
+    # A identidade estável de cada evento, que o `scripts/medir_compras.py` confere no percurso.
+    from scripts.medir_compras import RE_EVENTO
+
+    identidades = RE_EVENTO.findall(resposta.content.decode())
+    assert f"visto-{pedido.pk}" in identidades and len(set(identidades)) == len(identidades)
 
 
 @pytest.mark.django_db
@@ -315,6 +376,23 @@ def test_pedido_legado_mostra_o_inicio_da_cobertura(client, pedido, usuario):
 @pytest.mark.django_db
 def test_sem_registro_algum_a_cobertura_e_a_data_da_migration():
     assert consultas.inicio_do_historico() == consultas.INICIO_HISTORICO_PADRAO
+
+
+@pytest.mark.django_db
+def test_a_edicao_de_um_recebimento_tambem_abre_a_cobertura_e_o_legado_nao():
+    momento = timezone.make_aware(datetime(2026, 12, 12, 10))
+    pedido = importar_pedido([{"item": 1, "codigo": "006.011.020", "quantidade": "1"}])
+    r = preparar(pedido, usuario_recebedor(), {1: "1"})
+    # Sem nenhum registro das importações (cenário da primeira ação depois da implantação).
+    from compras.models import ClassificacaoPedido, MudancaItemPedido
+
+    MudancaItemPedido.objects.all().delete()
+    ClassificacaoPedido.objects.all().delete()
+    comum = {"recebimento": r, "pedido": pedido, "versao": 1, "tipo": "ALTERADO"}
+    AlteracaoRecebimento.objects.create(**comum, momento=momento - timedelta(days=30), legado=True)
+    assert consultas.inicio_do_historico() == consultas.INICIO_HISTORICO_PADRAO
+    AlteracaoRecebimento.objects.create(**comum, momento=momento)
+    assert consultas.inicio_do_historico() == date(2026, 12, 12)
 
 
 # --- Recebimento legado (T055) ------------------------------------------------------------------

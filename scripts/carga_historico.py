@@ -260,9 +260,15 @@ def linha_do_tempo(pedido, itens, total: int, importacao) -> None:
         momento = inicio + timedelta(hours=i // 3)
         tipo = i % 3
         if tipo == 0:
-            # Cada mudança de item precisa da sua importação: a única (item, importação, campo).
+            # Cada mudança de item precisa da sua importação: a única (item, importação, campo). No
+            # instante da mudança (antes da carga atual) e no exercício do pedido: a última
+            # importação continua a da carga, e as reservas da medição não mudam.
             imp = Importacao.objects.create(
-                tipo=Importacao.Tipo.PEDIDOS_COMPRA, situacao=Importacao.Situacao.SUCESSO
+                tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+                situacao=Importacao.Situacao.SUCESSO,
+                inicio=momento,
+                fim=momento,
+                exercicio=pedido.exercicio,
             )
             importacoes.append(imp)
             item = itens[i % len(itens)]

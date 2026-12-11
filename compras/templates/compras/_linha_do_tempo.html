@@ -1,5 +1,5 @@
 {% for evento in eventos %}
-<li class="linha-tempo-evento" data-tipo="{{ evento.tipo }}">
+<li class="linha-tempo-evento" data-tipo="{{ evento.tipo }}" data-evento="{{ evento.tipo }}-{{ evento.id|join:'-' }}">
   <span class="linha-tempo-quando texto-suave">{{ evento.data|date:"d/m/Y" }}{% if evento.hora and evento.tipo != "legado" %} {{ evento.hora|time:"H:i" }}{% endif %}</span>
   <div class="linha-tempo-corpo">
     <p class="linha-tempo-texto">{% if evento.link %}<a href="{{ evento.link }}">{{ evento.texto }}</a>{% else %}{{ evento.texto }}{% endif %}</p>

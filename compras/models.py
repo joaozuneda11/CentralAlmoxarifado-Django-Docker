@@ -700,12 +700,15 @@ class ClassificacaoPedido(models.Model):
 
 
 class AlteracaoRecebimento(models.Model):
-    """Uma edição ou um cancelamento de recebimento. O `legado` vem da migration `compras/0011`, a
-    partir do `alterado_em` que existia; o código nunca o grava."""
+    """Uma edição, um cancelamento ou a requisição informada no "É esta" de um recebimento. O
+    `legado` vem da migration `compras/0011`, a partir do `alterado_em` que existia; o código nunca
+    o grava. A edição que troca a NF guarda a de antes (`nf_anterior`), para a linha do tempo
+    mostrar a NF da preparação; no `INFORMADO`, o `motivo` é o número da requisição."""
 
     class Tipo(models.TextChoices):
         ALTERADO = "ALTERADO", "Alterado"
         CANCELADO = "CANCELADO", "Cancelado"
+        INFORMADO = "INFORMADO", "Requisição informada"
 
     recebimento = models.ForeignKey(Recebimento, on_delete=models.PROTECT, related_name="+")
     pedido = models.ForeignKey(PedidoCompra, on_delete=models.PROTECT, related_name="+")
@@ -717,6 +720,7 @@ class AlteracaoRecebimento(models.Model):
     legado = models.BooleanField(default=False)
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
     motivo = models.CharField(max_length=300, blank=True)
+    nf_anterior = models.CharField("NF anterior", max_length=12, blank=True)
 
     class Meta:
         verbose_name = "alteração de recebimento"

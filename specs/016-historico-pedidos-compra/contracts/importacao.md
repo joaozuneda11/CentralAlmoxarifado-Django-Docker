@@ -18,6 +18,10 @@ que aborta (leitura inválida, corte de 20%, outro exercício) não grava nada d
 mesmo item e campo (`UniqueConstraint`).
 
 Em seguida, ainda na transação: `compras.classificacao.registrar(exercicio, importacao)`:
+- trava os pedidos do exercício (`select_for_update`, pela chave), a mesma trava dos serviços de
+  recebimento: nenhum deles classifica um pedido entre o cálculo e a gravação;
+- grava com o `momento` da classificação (agora), não o início da importação: um serviço que
+  classificou o pedido durante o download fica antes dela na linha do tempo;
 - calcula a situação de todos os pedidos do exercício com `situacao.py` (mesmas fotos da lista);
 - compara com a última `ClassificacaoPedido` de cada pedido;
 - grava só as diferentes (`MUDOU`; `CONFIRMADA` e `REVISTA` quando a anterior é `concluido_deduzido` e o

@@ -67,11 +67,19 @@ class Migration(migrations.Migration):
                 (
                     "tipo",
                     models.CharField(
-                        choices=[("ALTERADO", "Alterado"), ("CANCELADO", "Cancelado")],
+                        choices=[
+                            ("ALTERADO", "Alterado"),
+                            ("CANCELADO", "Cancelado"),
+                            ("INFORMADO", "Requisição informada"),
+                        ],
                         max_length=10,
                     ),
                 ),
                 ("motivo", models.CharField(blank=True, max_length=300)),
+                (
+                    "nf_anterior",
+                    models.CharField(blank=True, max_length=12, verbose_name="NF anterior"),
+                ),
                 (
                     "autor",
                     models.ForeignKey(

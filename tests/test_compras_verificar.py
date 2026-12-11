@@ -104,6 +104,15 @@ def test_extracao_posterior_traz_a_candidata_com_a_marca_e_e_esta_liga_como_lanc
     assert r.visivel_desde == conferencia.extracao.importacao.inicio
     assert TentativaEntrada.objects.get().resultado == "LANCADA"
     assert TentativaEntrada.objects.get().requisicao == "003492/26"
+    # Na linha do tempo, a resolução humana nunca vira um lançamento do robô com hora certa.
+    textos = [e.texto for e in consultas.eventos_do_pedido(pedido)[0]]
+    assert not any("lançado pelo robô" in t for t in textos)
+    assert f"{r.rotulo} em verificação" in textos
+    nome = usuario.get_full_name() or usuario.username
+    assert (
+        f"{r.rotulo} ligado à requisição 003492/26 por {nome} "
+        "(a hora da entrada no SCPI não é conhecida)"
+    ) in textos
 
 
 def test_e_esta_tambem_acha_pela_nf_e_o_fornecedor_com_a_marca_perdida(pedido, usuario, scpi):

@@ -31,6 +31,7 @@ TIPOS = (
     "alterado",
     "cancelado",
     "tentativa",
+    "informado",
     "lancado_manual",
     "conferencia",
     "fora",

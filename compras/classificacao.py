@@ -72,9 +72,15 @@ def _diferentes(pedidos, momento, **causa) -> list[ClassificacaoPedido]:
 
 def registrar(exercicio: int, importacao) -> int:
     """Depois da importação aceita, na transação dela: grava a classificação de cada pedido do
-    exercício que mudou, e a `INICIAL` de cada um que ainda não tem nenhuma. Devolve quantas."""
-    pedidos = list(PedidoCompra.objects.filter(exercicio=exercicio))
-    novas = _diferentes(pedidos, importacao.inicio, importacao=importacao)
+    exercício que mudou, e a `INICIAL` de cada um que ainda não tem nenhuma. Devolve quantas.
+
+    Trava os pedidos do exercício (a trava dos serviços de recebimento), para nenhum serviço
+    classificar um pedido entre o cálculo e a gravação, e grava com o instante de agora: a
+    classificação que um serviço gravou durante o download fica antes desta, como a causa dela."""
+    pedidos = list(
+        PedidoCompra.objects.select_for_update().filter(exercicio=exercicio).order_by("pk")
+    )
+    novas = _diferentes(pedidos, timezone.now(), importacao=importacao)
     ClassificacaoPedido.objects.bulk_create(novas, batch_size=1000)
     return len(novas)
 

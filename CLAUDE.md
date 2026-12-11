@@ -1029,17 +1029,24 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   `MudancaItemPedido` (posição inicial com `antes` nulo na primeira importação que vê o item depois da
   implantação, depois um por campo que muda), `TransicaoPedido` (saiu, voltou; item ausente e item
   voltou só com o pedido presente), `ClassificacaoPedido` (`compras/classificacao.py`: `registrar` no
-  fim da importação aceita, na transação dela; `garantir_inicial` e `registrar_pedido` nos serviços de
+  fim da importação aceita, na transação dela, com os pedidos do exercício travados e o instante de
+  agora; `garantir_inicial` e `registrar_pedido` nos serviços de
   recebimento que mexem no pedido ausente: `resolver_recebimento`, `cancelar_recebimento`,
   `ligar_a_mao`; o robô de entradas não classifica; `CONFIRMADA`/`REVISTA` só no modo completo) e
-  `AlteracaoRecebimento` (edição e cancelamento); mais o `PedidoCompra.criado_por`. A importação
+  `AlteracaoRecebimento` (edição, com a `nf_anterior` quando troca a NF, cancelamento e o
+  `INFORMADO` do "É esta", que marca a tentativa com `informada` e nunca vira "lançado pelo robô");
+  mais o `PedidoCompra.criado_por`. A importação
   recusada não grava nada. `compras/historico.py` (puro) ordena pela chave `(data, so_data, hora,
   ordem_do_tipo, id)` decrescente (o evento só com data, a entrada de fora, fica no topo do dia), corta
   em blocos de 100 e assina o cursor; `consultas.eventos_do_pedido` lê cada fonte com `LIMIT 101` abaixo
-  do cursor (`_abaixo`, a mesma chave em SQL; nos agrupados, por grupo). A seção Linha do tempo do
+  do cursor (`_abaixo`, a mesma chave em SQL; nos agrupados, por grupo; nas conferências, a
+  primeira e cada mudança de veredito saem do banco por `LAG`, sem o `default`, que o MariaDB não
+  aceita). Valores com todas as casas (`_numero`, não o `qtd_br`). A seção Linha do tempo do
   pedido mostra os 100 mais recentes e o "Ver eventos anteriores" pede `compras:pedido_historico`
-  (cursor inválido é 400); a cobertura começa no primeiro registro gravado
-  (`consultas.inicio_do_historico`, ou `INICIO_HISTORICO_PADRAO`). Componente `linha-tempo` no
+  (cursor inválido é 400); a cobertura começa no primeiro registro gravado (mudança, classificação
+  ou alteração de recebimento não legada; `consultas.inicio_do_historico`, ou
+  `INICIO_HISTORICO_PADRAO`). Cada evento tem `data-evento` (tipo e identidade), que o
+  `medir_compras.py` confere no percurso. Componente `linha-tempo` no
   `componentes.css` e no `DESIGN.md`.
 - `implantacao` (sem modelos nem migrations) guarda o backup, o `robos_em_andamento` e a carga
   do de/para. A migração única das planilhas do Apps Script (`importar_planilhas`, com

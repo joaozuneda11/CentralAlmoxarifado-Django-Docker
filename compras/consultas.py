@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import CharField, Count, OuterRef, Q, Subquery, Value
-from django.db.models.functions import Coalesce
+from django.db.models import CharField, Count, F, OuterRef, Q, Subquery, Value, Window
+from django.db.models.functions import Coalesce, Lag
 from django.utils import timezone
 
 from catalogo.models import Importacao, Material
@@ -801,13 +801,21 @@ INICIO_HISTORICO_PADRAO = date(2026, 12, 11)
 
 def inicio_do_historico() -> date:
     """A data do primeiro registro de linha do tempo gravado (a primeira importação ou o primeiro
-    serviço de recebimento depois da implantação). Pela chave primária: nada percorre a tabela."""
-    from compras.models import ClassificacaoPedido, MudancaItemPedido
+    serviço de recebimento depois da implantação). Pela chave primária: nada percorre a tabela
+    (na das alterações, o índice da chave com o filtro do `legado`, que só a migration gravou)."""
+    from compras.models import AlteracaoRecebimento, ClassificacaoPedido, MudancaItemPedido
 
     primeiros = [
         m.objects.order_by("pk").values_list("momento", flat=True).first()
         for m in (MudancaItemPedido, ClassificacaoPedido)
     ]
+    # A edição de um recebimento pode ser o primeiro registro; o legado (da migration) não conta.
+    primeiros.append(
+        AlteracaoRecebimento.objects.filter(legado=False)
+        .order_by("pk")
+        .values_list("momento", flat=True)
+        .first()
+    )
     momentos = [m for m in primeiros if m is not None]
     return timezone.localdate(min(momentos)) if momentos else INICIO_HISTORICO_PADRAO
 
@@ -861,9 +869,11 @@ def _quando(momento):
 
 
 def _numero(valor) -> str:
-    from pedidos.regras import qtd_br
-
-    return qtd_br(valor)
+    """O valor gravado com todas as casas (o 07.13 traz até 6), sem zeros à direita, em pt-BR."""
+    t = f"{Decimal(str(valor)):f}"
+    if "." in t:
+        t = t.rstrip("0").rstrip(".")
+    return t.replace(".", ",")
 
 
 def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
@@ -1000,24 +1010,36 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
         )
 
     # Recebimentos: preparado, alterado, cancelado, lançado à mão.
-    for r in (
+    preparados = list(
         Recebimento.objects.filter(pedido=pedido)
         .filter(_abaixo(antes, "preparado", "preparado_em", ("id",)))
         .select_related("preparado_por")
         .order_by("-preparado_em", "-id")[:limite]
+    )
+    # A NF da preparação: a de antes da primeira edição que a trocou, senão a de hoje.
+    nf_da_preparacao: dict[int, str] = {}
+    for recebimento_id, nf in (
+        AlteracaoRecebimento.objects.filter(recebimento_id__in=[r.pk for r in preparados])
+        .exclude(nf_anterior="")
+        .order_by("-momento", "-id")
+        .values_list("recebimento_id", "nf_anterior")
     ):
+        nf_da_preparacao[recebimento_id] = nf
+    for r in preparados:
+        nf = nf_da_preparacao.get(r.pk, r.nf)
         eventos.append(
             Evento(
                 *_quando(r.preparado_em),
                 "preparado",
                 (r.pk,),
-                f"{r.rotulo} preparado por {_nome(r.preparado_por)} (NF {r.nf})",
+                f"{r.rotulo} preparado por {_nome(r.preparado_por)} (NF {nf})",
                 link=link(r.pk),
             )
         )
     for tipo, codigo in (
         ("alterado", AlteracaoRecebimento.Tipo.ALTERADO),
         ("cancelado", AlteracaoRecebimento.Tipo.CANCELADO),
+        ("informado", AlteracaoRecebimento.Tipo.INFORMADO),
     ):
         for a in (
             AlteracaoRecebimento.objects.filter(pedido=pedido, tipo=codigo)
@@ -1033,6 +1055,13 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
                 )
             elif tipo == "alterado":
                 texto = f"{rc(a.recebimento_id)} alterado por {_nome(a.autor)} (versão {a.versao})"
+                if a.nf_anterior:
+                    texto = f"{texto}: NF {a.nf_anterior} trocada"
+            elif tipo == "informado":
+                texto = (
+                    f"{rc(a.recebimento_id)} ligado à requisição {a.motivo} por {_nome(a.autor)} "
+                    "(a hora da entrada no SCPI não é conhecida)"
+                )
             else:
                 quem = f" por {_nome(a.autor)}" if a.autor_id else ""
                 texto = f"{rc(a.recebimento_id)} cancelado{quem}: {a.motivo}"
@@ -1065,7 +1094,8 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
     ):
         nome, detalhe = t.recebimento.rotulo, ""
         manual = t.recebimento.via == Recebimento.Via.MANUAL
-        if t.resultado == Resultado.LANCADA and not manual:
+        informada = "informada" in (t.foto or {})
+        if t.resultado == Resultado.LANCADA and not manual and not informada:
             texto = f"{nome} lançado pelo robô, requisição {t.requisicao}"
         elif t.resultado in (Resultado.LANCADA, Resultado.VERIFICAR):
             texto = f"{nome} em verificação"
@@ -1081,26 +1111,38 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
             )
         )
 
-    # Conferências: o primeiro veredito conclusivo de cada recebimento e cada mudança. São poucas
-    # por recebimento (a revisão só cobre os últimos dias), então a escolha das mudanças lê todas.
+    # Conferências: o primeiro veredito conclusivo de cada recebimento e cada mudança. A escolha é
+    # do banco (o veredito anterior pela função de janela `LAG`, por recebimento); só depois vêm o
+    # cursor e o limite, que antes da janela mudariam qual é o anterior.
     Veredito = ConferenciaRecebimento.Veredito
-    ultimo: dict[int, str] = {}
-    conferencias = []
-    for c in (
+    conclusivas = (
         ConferenciaRecebimento.objects.filter(
             recebimento__pedido=pedido,
             tipo__in=[ConferenciaRecebimento.Tipo.LANCAMENTO, ConferenciaRecebimento.Tipo.REVISAO],
         )
         .exclude(veredito=Veredito.AGUARDANDO)
-        .order_by("criada_em", "id")
-        .values_list("pk", "recebimento_id", "veredito", "criada_em")
+        .annotate(
+            # Sem o `default` do LAG, que o MariaDB não aceita: o primeiro vem nulo.
+            veredito_anterior=Coalesce(
+                Window(
+                    Lag("veredito"),
+                    partition_by=[F("recebimento_id")],
+                    order_by=[F("criada_em").asc(), F("id").asc()],
+                ),
+                Value(""),
+            )
+        )
+        .exclude(veredito_anterior=F("veredito"))
+        .values("pk")
+    )
+    for pk, recebimento_id, veredito, criada in (
+        ConferenciaRecebimento.objects.filter(pk__in=Subquery(conclusivas))
+        .filter(_abaixo(antes, "conferencia", "criada_em", ("id",)))
+        .order_by("-criada_em", "-id")
+        .values_list("pk", "recebimento_id", "veredito", "criada_em")[:limite]
     ):
-        pk, recebimento_id, veredito, criada = c
-        if ultimo.get(recebimento_id) == veredito:
-            continue
-        ultimo[recebimento_id] = veredito
         dia, hora = _quando(criada)
-        conferencias.append(
+        eventos.append(
             Evento(
                 dia,
                 hora,
@@ -1110,9 +1152,6 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
                 link=link(recebimento_id),
             )
         )
-    conferencias = [e for e in conferencias if antes is None or e.chave < antes]
-    conferencias.sort(key=lambda e: e.chave, reverse=True)
-    eventos.extend(conferencias[:limite])
 
     # Entradas de fora do Central: só a data (DATAE).
     for e in (

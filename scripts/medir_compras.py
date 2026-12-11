@@ -34,7 +34,7 @@ LIMITE_P95_S = 2.0
 RE_CSRF = re.compile(r'name="csrfmiddlewaretoken" value="([^"]+)"')
 RE_PEDIDO = re.compile(r'href="[^"]*/compras/pedidos/(\d+)/"')
 RE_PROXIMO = re.compile(r'hx-get="([^"]*/historico/\?antes=[^"]+)"')
-RE_EVENTO = re.compile(r'<li class="linha-tempo-evento"')
+RE_EVENTO = re.compile(r'<li class="linha-tempo-evento"[^>]* data-evento="([^"]+)"')
 
 
 class Cliente:
@@ -96,11 +96,17 @@ def html_unescape(texto: str) -> str:
 
 
 def blocos_sem_perda(cliente, args) -> tuple[bool, str]:
-    """Percorre a linha do tempo inteira pelos botões e conta os eventos."""
+    """Percorre a linha do tempo inteira pelos botões e confere a identidade de cada evento
+    (`data-evento`): nenhum cursor nem evento se repete, e os distintos chegam ao mínimo."""
     _, status, corpo = cliente.get(f"/painel/compras/pedidos/{args.pedido}/")
-    total, blocos = len(RE_EVENTO.findall(corpo)), 1
-    vistos = set()
+    eventos: set[str] = set()
+    blocos, vistos = 0, set()
     while status == 200:
+        blocos += 1
+        for evento in RE_EVENTO.findall(corpo):
+            if evento in eventos:
+                return False, f"evento {evento} repetido no bloco {blocos}"
+            eventos.add(evento)
         achado = RE_PROXIMO.search(corpo)
         if not achado:
             break
@@ -109,10 +115,8 @@ def blocos_sem_perda(cliente, args) -> tuple[bool, str]:
             return False, f"cursor repetido no bloco {blocos}"
         vistos.add(caminho)
         _, status, corpo = cliente.get(caminho)
-        total += len(RE_EVENTO.findall(corpo))
-        blocos += 1
-    ok = status == 200 and total >= args.eventos
-    return ok, f"{total} eventos em {blocos} blocos (mínimo {args.eventos})"
+    ok = status == 200 and len(eventos) >= args.eventos
+    return ok, f"{len(eventos)} eventos distintos em {blocos} blocos (mínimo {args.eventos})"
 
 
 def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int) -> tuple[bool, str]:

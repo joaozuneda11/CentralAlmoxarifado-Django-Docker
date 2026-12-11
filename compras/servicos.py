@@ -317,6 +317,7 @@ def editar_recebimento(
             )
         try:
             with transaction.atomic():
+                nf_anterior = recebimento.nf if recebimento.nf != numero_nf else ""
                 recebimento.nf = numero_nf
                 recebimento.chave_nf = nova_chave
                 recebimento.data_recebimento = data_recebimento
@@ -327,7 +328,12 @@ def editar_recebimento(
                 recebimento.alterado_por = usuario
                 recebimento.alterado_em = timezone.now()
                 recebimento.save()
-                _registrar_alteracao(recebimento, usuario, AlteracaoRecebimento.Tipo.ALTERADO)
+                _registrar_alteracao(
+                    recebimento,
+                    usuario,
+                    AlteracaoRecebimento.Tipo.ALTERADO,
+                    nf_anterior=nf_anterior,
+                )
         except IntegrityError:
             usada = _nf_usada_por(pedido, nf, ignorar=recebimento.pk) or "outro recebimento"
             texto = f"A NF {numero_nf} deste fornecedor já está no recebimento {usada}."
@@ -391,9 +397,11 @@ def cancelar_recebimento(recebimento_id: int, usuario, *, motivo: str) -> Respos
     return Resposta(True, final, recebimento=recebimento)
 
 
-def _registrar_alteracao(recebimento: Recebimento, usuario, tipo: str) -> None:
+def _registrar_alteracao(
+    recebimento: Recebimento, usuario, tipo: str, *, nf_anterior: str = ""
+) -> None:
     """A edição ou o cancelamento, para a linha do tempo (spec 016): o recebimento só guarda a
-    última alteração."""
+    última alteração. A edição que troca a NF guarda a de antes."""
     AlteracaoRecebimento.objects.create(
         recebimento=recebimento,
         pedido_id=recebimento.pedido_id,
@@ -404,6 +412,7 @@ def _registrar_alteracao(recebimento: Recebimento, usuario, tipo: str) -> None:
         motivo=recebimento.motivo_cancelamento
         if tipo == AlteracaoRecebimento.Tipo.CANCELADO
         else "",
+        nf_anterior=nf_anterior,
     )
 
 
@@ -507,7 +516,7 @@ def _resolver(recebimento_id, usuario, acao, requisicao_id, conferi, motivo, con
         )
     quem = f"por {usuario.username} em {timezone.localtime(agora):%d/%m/%Y %H:%M}"
     if acao == "e_esta":
-        resposta = _e_esta(pedido, recebimento, requisicao_id, quem, agora)
+        resposta = _e_esta(pedido, recebimento, requisicao_id, usuario, quem, agora)
         if resposta.ok:
             classificacao.registrar_pedido(pedido, recebimento)
         return resposta
@@ -569,7 +578,7 @@ def _resolver(recebimento_id, usuario, acao, requisicao_id, conferi, motivo, con
     return Resposta(True, final, recebimento=recebimento)
 
 
-def _e_esta(pedido, recebimento, requisicao_id, quem, agora) -> Resposta:
+def _e_esta(pedido, recebimento, requisicao_id, usuario, quem, agora) -> Resposta:
     """Liga ao recebimento a requisição que é uma candidata dele e que não é de outro."""
     from compras.models import CandidataEntrada
 
@@ -617,9 +626,24 @@ def _e_esta(pedido, recebimento, requisicao_id, quem, agora) -> Resposta:
     recebimento.mensagem = f"Requisição {numero} informada {quem}."
     recebimento.versao += 1
     recebimento.save()
-    TentativaEntrada.objects.filter(
+    # A tentativa passa a lançada, com a marca de que o número foi informado por uma pessoa: a hora
+    # do Salvar continua incerta, e a linha do tempo não a mostra como lançamento do robô.
+    for tentativa in TentativaEntrada.objects.filter(
         recebimento=recebimento, resultado=TentativaEntrada.Resultado.VERIFICAR
-    ).update(resultado=TentativaEntrada.Resultado.LANCADA, requisicao=numero)
+    ):
+        tentativa.resultado = TentativaEntrada.Resultado.LANCADA
+        tentativa.requisicao = numero
+        tentativa.foto = {**(tentativa.foto or {}), "informada": numero}
+        tentativa.save(update_fields=["resultado", "requisicao", "foto"])
+    AlteracaoRecebimento.objects.create(
+        recebimento=recebimento,
+        pedido_id=recebimento.pedido_id,
+        versao=recebimento.versao,
+        momento=agora,
+        autor=usuario,
+        tipo=AlteracaoRecebimento.Tipo.INFORMADO,
+        motivo=numero,
+    )
     return Resposta(
         True, f"{recebimento.rotulo}: requisição {numero} registrada.", recebimento=recebimento
     )
