@@ -131,6 +131,27 @@ def test_item_ausente_mostra_a_ultima_posicao(client, logado):
     assert "Item ausente do relatório" in texto and "os números são os da última posição" in texto
 
 
+def test_item_ausente_mostra_a_data_da_posicao_dos_seus_numeros(client, logado):
+    from catalogo.models import Importacao
+
+    pedido = pedido_padrao()
+    posicao = pedido.atualizado_por
+    sumico = Importacao.objects.create(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+        situacao=Importacao.Situacao.SUCESSO,
+        inicio=posicao.inicio + timedelta(days=1),
+    )
+    item = item_do_pedido(pedido, 2)
+    item.ausente_desde = sumico
+    item.save()
+    resposta = _pagina(client, pedido)
+    itens = {d["item"].item: d for d in resposta.context["itens"]}
+    assert itens[2]["posicao_em"] == posicao.inicio  # a dos números, não a do sumiço
+    assert itens[1]["posicao_em"] == sumico.inicio  # presente: a última importação
+    data = timezone.localtime(posicao.inicio).strftime("%d/%m/%Y")
+    assert f"os números são os da última posição, de {data}" in resposta.text
+
+
 def test_item_por_valor_aparece_com_os_valores_do_scpi(client, logado):
     pedido = importar_pedido(
         [
@@ -144,7 +165,9 @@ def test_item_por_valor_aparece_com_os_valores_do_scpi(client, logado):
 
 def test_entregas_recebido_e_diferencas(client, logado):
     hoje = timezone.localdate()
-    pedido = pedido_padrao()  # item 1: 100 pedidos, 50 já entraram; item 2: 20
+    # O pedido dois dias antes de hoje: em 1º e 2 de janeiro, a data padrão (1º de janeiro) ficaria
+    # depois da primeira entrega.
+    pedido = pedido_padrao(data=hoje - timedelta(days=2))  # item 1: 100, 50 já entraram; item 2: 20
     r1 = lancar(preparar(pedido, logado, {1: "10"}, nf="501", data=hoje - timedelta(days=2)))
     r2 = lancar(preparar(pedido, logado, {1: "5", 2: "4"}, nf="502", data=hoje - timedelta(days=1)))
     cancelado = preparar(pedido, logado, {2: "1"}, nf="503")

@@ -74,21 +74,34 @@ def operacoes(args) -> dict[str, str]:
     return ops
 
 
-def paginas_sem_perda(cliente: Cliente, caminho: str) -> str:
-    """Percorre as páginas de `filtro=todos` e confere que nenhum pedido se repete."""
+def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int | None) -> tuple[bool, str]:
+    """Percorre as páginas de `filtro=todos` e confere que nenhum pedido se repete nem falta. Uma
+    página que não responde 200 interrompe o percurso e reprova; com `esperado`, o número de pedidos
+    distintos tem de bater."""
     vistos: list[str] = []
     pagina = 1
+    erro = ""
     while True:
         _, status, corpo = cliente.get(f"{caminho}&pagina={pagina}")
+        if status != 200:
+            erro = f"página {pagina} respondeu {status}"
+            break
         achados = RE_PEDIDO.findall(corpo)
-        if status != 200 or not achados:
+        if not achados:
             break
         vistos.extend(achados)
         if f"pagina={pagina + 1}" not in corpo:
             break
         pagina += 1
-    repetidos = len(vistos) - len(set(vistos))
-    return f"{len(vistos)} pedidos em {pagina} páginas, {repetidos} repetidos"
+    distintos = len(set(vistos))
+    repetidos = len(vistos) - distintos
+    ok = not erro and not repetidos and (esperado is None or distintos == esperado)
+    texto = f"{distintos} pedidos distintos em {pagina} páginas, {repetidos} repetidos"
+    if esperado is not None:
+        texto += f" (esperados {esperado})"
+    if erro:
+        texto += f"; {erro}"
+    return ok, texto
 
 
 def medir(args) -> int:
@@ -118,10 +131,9 @@ def medir(args) -> int:
             f"{nome:28} n={len(tempos):4} p50={statistics.median(tempos):.3f}s "
             f"p95={p95:.3f}s máx={tempos[-1]:.3f}s erros={erros} {'OK' if ok else 'ACIMA'}"
         )
-    print(
-        "Todos, sem perda nem repetição:",
-        paginas_sem_perda(clientes[0], "/painel/compras/?filtro=todos"),
-    )
+    ok, texto = paginas_sem_perda(clientes[0], "/painel/compras/?filtro=todos", args.esperado)
+    print(f"Todos, sem perda nem repetição: {texto} {'OK' if ok else 'FALHOU'}")
+    falhou |= not ok
     return 1 if falhou else 0
 
 
@@ -135,6 +147,11 @@ def main() -> int:
     parser.add_argument("--nf", default="500000")
     parser.add_argument("--vazia", default="FORNECEDOR SINTÉTICO")
     parser.add_argument("--pedido", type=int, help="pk de um pedido para medir a abertura")
+    parser.add_argument(
+        "--esperado",
+        type=int,
+        help="quantos pedidos o filtro Todos deve listar (sem: só repetição)",
+    )
     return medir(parser.parse_args())
 
 

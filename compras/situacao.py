@@ -195,6 +195,10 @@ def situacao_completa(foto: FotoPedido) -> Situacao:
     itens_q = _itens_q(foto)
     if not itens_q:  # 4 (sem item nenhum não prova nada)
         return _situacao(foto, CONTROLE_VALOR_SITUACAO if foto.itens else NAO_CONFIRMADA)
+    if any(i.saldo_scpi != ZERO for i in itens_q):
+        # Saldo negativo (o SCPI aceita "Já entrou" acima do pedido): não está zerado, P1 não
+        # encerra nada.
+        return _situacao(foto, NAO_CONFIRMADA)
     # Daqui em diante, todos os `Q` estão presentes e zerados (2 e 3 não casaram).
     if any(i.subpedido > ZERO for i in itens_q):  # 5
         return _situacao(foto, SUBPEDIDO)

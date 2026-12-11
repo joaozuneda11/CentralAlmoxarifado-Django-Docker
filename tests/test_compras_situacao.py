@@ -167,3 +167,10 @@ def test_excluido_mostra_a_data_da_deteccao():
     )
     assert sit.origem_texto == "posição do SCPI de 01/06/2026"
     assert s.no_filtro(sit, "anulados")
+
+
+def test_saldo_negativo_no_completo_nao_encerra():
+    # 10 pedidos, 11 já entraram: o SCPI aceita (saldo −1). Não está zerado, P1 não conclui.
+    pedido = foto(item(1, entrou="11"), modo=s.COMPLETO)
+    assert pedido.itens[0].saldo_scpi == D(-1)
+    assert s.situacao(pedido).codigo == s.NAO_CONFIRMADA

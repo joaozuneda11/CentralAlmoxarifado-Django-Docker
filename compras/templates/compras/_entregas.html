@@ -31,7 +31,7 @@ Espera `entregas`, `itens` (com o `resumo` de cada um), `diferencas_codigo` e `c
   <ul>
     {% for d in itens %}{% with r=d.resumo %}{% if r.diferenca_scpi %}
     {% if r.diferenca_scpi > 0 %}<li>Quantidade no SCPI sem entrega identificada no Central: {{ r.diferenca_scpi|quantidade }} {{ d.item.unidade }} (item {{ d.item.item }}).</li>
-    {% else %}<li><span class="selo selo-aviso">Atenção</span> As entregas identificadas passam do "Já entrou" da posição{% if ultima_importacao %} de {{ ultima_importacao.inicio|date:"d/m" }}{% endif %} (item {{ d.item.item }}: mais {{ r.excesso|quantidade }} {{ d.item.unidade }}).</li>{% endif %}
+    {% else %}<li><span class="selo selo-aviso">Atenção</span> As entregas identificadas passam do "Já entrou" da posição{% if d.posicao_em %} de {{ d.posicao_em|date:"d/m" }}{% endif %} (item {{ d.item.item }}: mais {{ r.excesso|quantidade }} {{ d.item.unidade }}).</li>{% endif %}
     {% endif %}{% endwith %}{% endfor %}
     {% for c in diferencas_codigo %}{% if c.diferenca %}
     {% if c.diferenca > 0 %}<li>No total do código <span class="mono">{{ c.codigo }}</span> (itens {{ c.itens|join:" e " }}): {{ c.diferenca|quantidade }} {{ c.unidade }} no SCPI sem entrega identificada.</li>

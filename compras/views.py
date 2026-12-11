@@ -79,7 +79,8 @@ def _exercicio(valor: str | None, atual: int) -> int | None:
     um ano volta ao corrente (spec 016, research R5)."""
     if valor == TODOS_EXERCICIOS:
         return None
-    if valor and valor.isdigit() and 2000 <= int(valor) <= 2100:
+    # Só os dígitos ASCII: `isdigit()` aceita "²", que o `int` recusa.
+    if valor and re.fullmatch(r"[0-9]{4}", valor) and 2000 <= int(valor) <= 2100:
         return int(valor)
     return atual
 
@@ -224,8 +225,16 @@ def pedido(request, pk):
             pk__in={i.ausente_desde_id for i in pedido.itens.all()} | {pedido.ausente_desde_id}
         )
     }
+    ultima_importacao = consultas.ultima_importacao_pedidos(pedido.exercicio)
+    # A data dos números de cada item: a última importação (presente) ou a última antes do sumiço.
+    posicoes = consultas.posicoes_antes(pedido.exercicio, ausentes_em)
     for dados in itens:
-        dados["ausente_em"] = ausentes_em.get(dados["item"].ausente_desde_id)
+        sumiu = dados["item"].ausente_desde_id
+        dados["ausente_em"] = ausentes_em.get(sumiu)
+        if sumiu is None:
+            dados["posicao_em"] = ultima_importacao.inicio if ultima_importacao else None
+        else:
+            dados["posicao_em"] = posicoes.get(sumiu)
     return render(
         request,
         "compras/pedido.html",
@@ -247,7 +256,7 @@ def pedido(request, pk):
             "recebimentos": pedido.recebimentos.select_related("preparado_por"),
             "travas": consultas.travas_abertas(pedido),
             "entradas_fora": pedido.entradas_fora_do_central.select_related("requisicao"),
-            "ultima_importacao": consultas.ultima_importacao_pedidos(pedido.exercicio),
+            "ultima_importacao": ultima_importacao,
             "pode_receber": estado in ("disponivel", "precisa_conferencia")
             and any(linha.motivo is None and linha.saldo_livre > 0 for linha in linhas),
         },

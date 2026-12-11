@@ -122,6 +122,11 @@ class Montagem:
     diferencas_codigo: list[DiferencaCodigo]
 
 
+def _mesma_unidade(a: str | None, b: str | None) -> bool:
+    """As duas unidades são conhecidas e iguais (por `norm_u`)."""
+    return bool(a) and bool(b) and norm_u(a) == norm_u(b)
+
+
 def _maior(a: date | None, b: date | None) -> date | None:
     if a is None:
         return b
@@ -170,6 +175,9 @@ def montar(
 
     # Código ambíguo → as linhas externas dele, para a diferença no total.
     ambiguas: dict[str, list[tuple[str, Decimal]]] = defaultdict(list)
+    # Item com entrada de fora numa unidade diferente (ou desconhecida): a entrega é atribuída,
+    # mas a diferença para o "Já entrou" não se calcula (nenhuma conversão entre unidades).
+    sem_diferenca: set[int] = set()
     for ext in externas:
         linhas = []
         for codigo, unidade, quantidade in ext.linhas:
@@ -178,6 +186,8 @@ def montar(
                 item = candidatos[0]
                 atribuido[item.id] += quantidade
                 ultima[item.id] = _maior(ultima.get(item.id), ext.data)
+                if not _mesma_unidade(unidade, item.unidade):
+                    sem_diferenca.add(item.id)
                 linhas.append(LinhaEntrega(codigo, unidade, quantidade, item.numero))
             else:
                 if candidatos:
@@ -205,7 +215,7 @@ def montar(
     for item in itens:
         ambiguo = norm_u(item.codigo) in ambiguas
         diferenca = None
-        if item.controle == CONTROLE_QUANTIDADE and not ambiguo:
+        if item.controle == CONTROLE_QUANTIDADE and not ambiguo and item.id not in sem_diferenca:
             diferenca = item.ja_entrou - atribuido.get(item.id, ZERO)
         resumo[item.id] = ResumoItem(
             recebido_central=recebido.get(item.id, ZERO),

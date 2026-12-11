@@ -69,14 +69,14 @@
             <td>{{ i.quantidade|quantidade }} {{ i.unidade }}</td>
             <td>{{ i.anulado|quantidade }}</td>
             <td>{{ i.pedida|quantidade }}</td>
-            <td>{{ i.ja_entrou|quantidade }}</td>
+            <td>{{ i.ja_entrou|quantidade }}{% if d.posicao_em %}<br><span class="texto-secundario texto-pequeno">posição de {{ d.posicao_em|date:"d/m/Y" }}</span>{% endif %}</td>
             <td>{% if d.por_quantidade %}{{ d.resumo.recebido_central|quantidade }}{% else %}—{% endif %}</td>
             <td class="tabela-data">{% if d.por_quantidade and d.resumo.ultima_entrada %}{{ d.resumo.ultima_entrada|date:"d/m/Y" }}{% else %}—{% endif %}</td>
             <td>{{ l.saldo_scpi|quantidade }}</td>
             <td>{{ l.reservado|quantidade }}</td>
             <td><strong>{{ l.saldo_livre|quantidade }}</strong></td>
             <td>{% if d.estoque.disponivel %}{{ d.estoque.quantidade|quantidade }}{% if d.estoque.unidade %} · {{ d.estoque.unidade }}{% endif %} <span class="texto-secundario texto-pequeno">em {{ d.estoque.em|date:"d/m" }}</span>{% if d.estoque.consultado != i.codigo %}<br><span class="texto-secundario texto-pequeno">pelo <span class="mono">{{ d.estoque.consultado }}</span></span>{% endif %}{% else %}<span class="texto-secundario">Estoque indisponível</span>{% endif %}</td>
-            <td>{% if d.ausente %}Item ausente do relatório{% if d.ausente_em %} desde {{ d.ausente_em|date:"d/m/Y" }}{% endif %}; os números são os da última posição{% elif l.motivo %}Indisponível: {{ l.motivo }}{% elif l.precisa_conferencia %}Precisa de conferência{% else %}Disponível{% endif %}</td>
+            <td>{% if d.ausente %}Item ausente do relatório{% if d.ausente_em %} desde {{ d.ausente_em|date:"d/m/Y" }}{% endif %}; os números são os da última posição{% if d.posicao_em %}, de {{ d.posicao_em|date:"d/m/Y" }}{% endif %}{% elif l.motivo %}Indisponível: {{ l.motivo }}{% elif l.precisa_conferencia %}Precisa de conferência{% else %}Disponível{% endif %}</td>
           </tr>
           {% endwith %}{% endfor %}
         </tbody>

@@ -104,3 +104,16 @@ def test_codigo_fora_do_pedido_fica_sem_item_e_sem_candidatos():
     linha = m.entregas[0].linhas[0]
     assert linha.nao_identificado and linha.candidatos == ()
     assert m.diferencas_codigo == []
+
+
+def test_externa_em_outra_unidade_e_atribuida_sem_diferenca():
+    # 20 UN no SCPI e uma entrada de fora de 2 CX: sem conversão, nenhuma diferença se calcula.
+    m = e.montar([item(1, A, entrou="20")], [], [ext(7, date(2026, 3, 5), (A, "CX", "2"))])
+    assert m.entregas[0].linhas[0].item_numero == 1
+    assert m.resumo[1].ultima_entrada == date(2026, 3, 5)
+    assert m.resumo[1].diferenca_scpi is None
+
+
+def test_externa_sem_unidade_tambem_fica_sem_diferenca():
+    m = e.montar([item(1, A, entrou="20")], [], [ext(7, date(2026, 3, 5), (A, "", "2"))])
+    assert m.resumo[1].diferenca_scpi is None

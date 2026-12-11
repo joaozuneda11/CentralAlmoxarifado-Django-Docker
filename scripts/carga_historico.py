@@ -52,6 +52,7 @@ def main() -> int:
 def gerar(args) -> None:
     from django.contrib.auth import get_user_model
     from django.db import transaction
+    from django.db.models import Max
     from django.utils import timezone
 
     from catalogo.models import Importacao, Material
@@ -175,6 +176,11 @@ def gerar(args) -> None:
             )
             recebimentos.append((recebimento, itens_por_pedido.get(pedido.pk, []), i % 3 != 2))
         Recebimento.objects.bulk_create([r for r, _, _ in recebimentos], batch_size=1000)
+        # Relidos pela chave: no MySQL 8 o `bulk_create` não devolve as PKs (no MariaDB devolve).
+        gravados = Recebimento.objects.in_bulk(
+            [r.chave_nf for r, _, _ in recebimentos], field_name="chave_nf"
+        )
+        recebimentos = [(gravados[r.chave_nf], d, inteiro) for r, d, inteiro in recebimentos]
         for recebimento, do_pedido, inteiro in recebimentos:
             for item in do_pedido:
                 quantidade = item.quantidade if inteiro else max(item.quantidade - 1, Decimal(1))
@@ -188,8 +194,14 @@ def gerar(args) -> None:
             tipo=Importacao.Tipo.ENTRADAS, situacao=Importacao.Situacao.SUCESSO, inicio=agora
         )
         extracao = ExtracaoEntradas.objects.create(importacao=imp, motivo="MANUAL")
+        # Números livres no exercício: rodar a carga de novo não repete a requisição.
+        maiores = [
+            modelo.objects.filter(ano=ano).aggregate(m=Max("numero"))["m"] or 0
+            for modelo in (RequisicaoEntradaOficial, EntradaForaDoCentral)
+        ]
+        primeiro = max(900000, *maiores) + 1
         for i, pedido in enumerate(pedidos[: min(200, len(pedidos))]):
-            numero = 900000 + i
+            numero = primeiro + i
             requisicao = RequisicaoEntradaOficial.objects.create(
                 extracao=extracao,
                 requisicao=f"{numero:06d}/{ano % 100:02d}",

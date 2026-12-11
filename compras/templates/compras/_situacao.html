@@ -5,7 +5,7 @@ subestado da spec 014, só em Com saldo), `tem_trava` e `tem_aberto`.
 {% endcomment %}
 <span class="selo {% if situacao.com_saldo %}selo-ok{% elif situacao.codigo == 'nao_confirmada' %}selo-aviso{% else %}selo-neutro{% endif %}">{{ situacao.rotulo }}</span>
 {% if situacao.com_saldo and estado and estado != "disponivel" and estado != "fora_do_exercicio" %} {% include "compras/_estado.html" %}{% elif situacao.com_saldo and estado == "disponivel" %} <span class="texto-secundario texto-pequeno">{{ estado_texto }}</span>{% endif %}
-{% if tem_trava and estado != "travado" %} <span class="selo selo-aviso">Travado</span>{% endif %}
+{% if tem_trava %}{% if not situacao.com_saldo or estado != "travado" %} <span class="selo selo-aviso">Travado</span>{% endif %}{% endif %}
 {% if tem_aberto %} <span class="selo selo-info">Recebimento aberto</span>{% endif %}
 {% if situacao.de_outro_exercicio %} <span class="selo selo-neutro">Outro exercício</span>{% endif %}
 {% if situacao.origem_texto %}<br><span class="texto-secundario texto-pequeno">{{ situacao.origem_texto }}</span>{% endif %}

@@ -134,6 +134,8 @@ def test_aberto_e_travados_valem_em_qualquer_situacao(client, logado):
     servicos.travar_pedido(concluido.pk, TravaPedido.Motivo.TELA, "teste")
     assert _link(concluido) in _listar(client, filtro="travados")
     assert _link(concluido) not in _listar(client, filtro="aberto")
+    # Fora de Com saldo o subestado não aparece, mas o selo da trava sim.
+    assert 'selo-aviso">Travado</span>' in _listar(client, filtro="travados")
 
 
 def test_volta_com_saldo_tira_a_conclusao_deduzida(client, logado):
@@ -247,6 +249,9 @@ def test_exercicio_padrao_todos_e_invalido(client, logado):
     assert _link(antigo) in so_antigo and _link(atual) not in so_antigo
     invalido = _listar(client, q="514", exercicio="abc", filtro="todos")
     assert _link(atual) in invalido and _link(antigo) not in invalido
+    # "²" passa no `isdigit()` e quebraria o `int`: volta ao corrente.
+    sobrescrito = _listar(client, q="514", exercicio="²", filtro="todos")
+    assert _link(atual) in sobrescrito and _link(antigo) not in sobrescrito
 
 
 def test_receber_recusa_pedido_de_exercicio_anterior(client, logado):
