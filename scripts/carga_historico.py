@@ -238,26 +238,47 @@ def gerar(args) -> None:
     print(f"{len(pedidos)} pedidos, {len(itens)} itens, {len(recebimentos)} recebimentos lançados.")
     if args.eventos:
         alvo = pedidos[0]
+        antes = eventos_existentes(alvo)
         linha_do_tempo(alvo, itens_por_pedido[alvo.pk], args.eventos, atual)
-        print(f"Pedido com {args.eventos} eventos na linha do tempo: --pedido {alvo.pk}")
+        total = antes + args.eventos
+        print(
+            f"Pedido com {total} eventos na linha do tempo ({args.eventos} sintéticos): "
+            f"--pedido {alvo.pk} --eventos {total}"
+        )
     print("NF repetida entre fornecedores: 500000")
     print('Busca vazia no filtro atual, com a contagem: q="FORNECEDOR SINTÉTICO", filtro=anulados')
+
+
+def eventos_existentes(pedido) -> int:
+    """Os eventos do pedido antes dos sintéticos (visto, recebimentos, entrada de fora...), para o
+    total exato que o `medir_compras.py` confere: são poucos, contados pelos blocos de agora."""
+    from compras.consultas import eventos_do_pedido
+
+    total, antes = 0, None
+    while True:
+        bloco, antes = eventos_do_pedido(pedido, antes)
+        total += len(bloco)
+        if antes is None:
+            return total
 
 
 def linha_do_tempo(pedido, itens, total: int, importacao) -> None:
     """`total` eventos no pedido, das fontes gravadas pela importação: mudanças de item (um evento
     por importação e item, com dois campos), saídas e voltas e classificações, espalhados por um
     ano, com empates de instante."""
-    from django.utils import timezone
 
     from catalogo.models import Importacao
     from compras.models import ClassificacaoPedido, MudancaItemPedido, TransicaoPedido
 
-    inicio = timezone.now() - timedelta(days=365)
+    # Todos os instantes num ano antes da importação atual (a referência dos saldos), qualquer que
+    # seja o total: três eventos por instante, com empates.
+    fim = importacao.inicio - timedelta(minutes=1)
+    inicio = fim - timedelta(days=365)
+    passo = (fim - inicio) / max(1, (total + 2) // 3)
     mudancas, transicoes, classificacoes = [], [], []
     importacoes: list = []
     for i in range(total):
-        momento = inicio + timedelta(hours=i // 3)
+        momento = inicio + passo * (i // 3)
         tipo = i % 3
         if tipo == 0:
             # Cada mudança de item precisa da sua importação: a única (item, importação, campo). No
