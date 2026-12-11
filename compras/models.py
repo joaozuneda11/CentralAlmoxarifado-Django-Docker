@@ -49,6 +49,12 @@ class PedidoCompra(models.Model):
         help_text="A importação que viu o pedido pela primeira vez; nulo nos de antes do "
         "histórico (spec 016).",
     )
+    revisita_pendente = models.BooleanField(
+        "revisita pendente",
+        default=False,
+        help_text="Criado por uma importação cujas entradas de fora já extraídas ainda não foram "
+        "revisitadas (spec 016, FR-027); só volta a falso quando a revisita do pedido conclui.",
+    )
 
     class Meta:
         verbose_name = "pedido de compra"
@@ -541,6 +547,12 @@ class EntradaForaDoCentral(models.Model):
     numero = models.PositiveIntegerField("número")
     visivel_desde = models.DateTimeField("visível desde")
     itens = models.JSONField(default=list, help_text="[{codigo, quantidade}] da requisição.")
+    sem_reserva = models.BooleanField(
+        "sem reserva",
+        default=False,
+        help_text="Registrada num pedido já zerado no SCPI e sem recebimento aberto (spec 016, "
+        "D5): não reserva saldo nem trava o pedido.",
+    )
 
     class Meta:
         ordering = ["-visivel_desde", "-id"]
@@ -731,3 +743,33 @@ class AlteracaoRecebimento(models.Model):
 
     def __str__(self):
         return f"{self.recebimento} · {self.get_tipo_display()} (versão {self.versao})"
+
+
+class ImportacaoPedidos(models.Model):
+    """O que uma importação de pedidos de compra trouxe (spec 016, R13): com que filtro o 07.13 foi
+    emitido e se ela é a posição completa que prova uma exclusão. Até o PR 4, toda importação é a
+    filtrada ("Apenas com saldo a entregar") e nenhuma é completa. A importação sem a linha (de
+    antes da spec 016) vale como filtrada e não completa."""
+
+    class Filtro(models.TextChoices):
+        COM_SALDO = "com_saldo", "Apenas com saldo a entregar"
+        TODOS = "todos", "Todos os pedidos"
+
+    importacao = models.OneToOneField(
+        "catalogo.Importacao", on_delete=models.PROTECT, related_name="pedidos_compra"
+    )
+    filtro = models.CharField(max_length=10, choices=Filtro.choices, default=Filtro.COM_SALDO)
+    completa = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "importação de pedidos"
+        verbose_name_plural = "importações de pedidos"
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(completa=False) | models.Q(filtro="todos"),
+                name="importacao_completa_sem_filtro",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.importacao} · {self.get_filtro_display()}"

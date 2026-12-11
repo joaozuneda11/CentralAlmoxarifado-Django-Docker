@@ -140,6 +140,7 @@ def gravar(
                     ano=chave_pedido[0],
                     numero=chave_pedido[1],
                     criado_por=importacao,
+                    revisita_pendente=True,
                     **valores,
                 )
             )
@@ -458,9 +459,15 @@ def importar(
     vazio: list[bool] = []
 
     def registrar(importacao: Importacao) -> None:
+        from compras.models import ImportacaoPedidos
+
         importacao.exercicio = exercicio
         importacao.de_arquivo = de_arquivo
         importacao.save(update_fields=["exercicio", "de_arquivo"])
+        # Até o PR 4 da spec 016, o 07.13 vem sempre "Apenas com saldo a entregar" (R13).
+        ImportacaoPedidos.objects.create(
+            importacao=importacao, filtro=ImportacaoPedidos.Filtro.COM_SALDO, completa=False
+        )
         criada.append(importacao)
 
     def obter() -> bytes:
@@ -480,4 +487,33 @@ def importar(
         linhas = [] if vazio else ler_pedidos_compra(conteudo).linhas
         return gravar(linhas, criada[0], exercicio=exercicio, forcar=forcar)
 
-    return executar(Importacao.Tipo.PEDIDOS_COMPRA, obter, gravar_csv, ao_criar=registrar)
+    importacao = executar(Importacao.Tipo.PEDIDOS_COMPRA, obter, gravar_csv, ao_criar=registrar)
+    if importacao.situacao == Importacao.Situacao.SUCESSO:
+        _revisitar(importacao)
+    return importacao
+
+
+def _revisitar(importacao: Importacao) -> None:
+    """As entradas de fora já extraídas dos pedidos com a revisita pendente (spec 016, FR-027), fora
+    da transação da importação. A importação já está gravada: uma falha aqui vira aviso, e o pedido
+    continua com a revisita pendente, que a próxima importação aceita tenta de novo."""
+    import logging
+
+    from compras.conciliacao import revisitar_pendentes
+
+    try:
+        contagem = revisitar_pendentes()
+    except Exception as exc:  # noqa: BLE001 — a importação já foi aceita
+        logging.getLogger(__name__).exception("⚠ revisita das entradas pendentes falhou")
+        aviso = f"As entradas de fora pendentes não foram revisitadas: {exc}"
+    else:
+        total = sum(contagem.values())
+        if not total:
+            return
+        aviso = (
+            "1 entrada de fora já extraída, de um pedido novo, foi revisitada."
+            if total == 1
+            else f"{total} entradas de fora já extraídas, de pedidos novos, foram revisitadas."
+        )
+    importacao.avisos = [*(importacao.avisos or []), aviso]
+    importacao.save(update_fields=["avisos"])

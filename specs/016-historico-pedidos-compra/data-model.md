@@ -37,6 +37,7 @@ Com saldo continua sendo decidido por `regras.disponibilidade` e pelos subestado
 | Modelo | Mudança | PR |
 |---|---|---|
 | `PedidoCompra` | `criado_por`: FK nula para `catalogo.Importacao` (`PROTECT`, `related_name="+"`), preenchida quando a importação cria o pedido | 2 |
+| `PedidoCompra` | `revisita_pendente`: booleano, padrão falso; verdadeiro quando a importação cria o pedido, falso quando a revisita dele conclui (FR-027) | 3 |
 | `Recebimento` | índice em `nf` | 1 |
 | `RequisicaoEntradaOficial` | índice em `nf` | 1 |
 | `EntradaForaDoCentral` | `sem_reserva`: booleano, padrão falso (D5, R14) | 3 |

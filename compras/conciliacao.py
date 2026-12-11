@@ -22,6 +22,7 @@ from compras.models import (
     ExtracaoEntradas,
     PedidoCompra,
     Recebimento,
+    RequisicaoEntradaOficial,
     TentativaEntrada,
     TravaPedido,
 )
@@ -426,17 +427,17 @@ def conciliar_fora(extracao: ExtracaoEntradas, falhas: list[str] | None = None) 
     return contagem
 
 
-def _entrada_de_fora(extracao, requisicao) -> str:
-    """Trata uma requisição acima do marco; devolve o que fez (vazio: nada)."""
+def _entrada_de_fora(extracao, requisicao, pedido: PedidoCompra | None = None) -> str:
+    """Trata uma requisição acima do marco; devolve o que fez (vazio: nada). A revisita passa o
+    `pedido` que a autorizou, para o par ano e número nunca cair noutro exercício."""
     from compras.servicos import travar_pedido
 
-    pedido = (
-        PedidoCompra.objects.filter(ano=requisicao.pedido_ano, numero=requisicao.pedido_numero)
-        .order_by("-exercicio")
-        .first()
-        if requisicao.pedido_numero
-        else None
-    )
+    if pedido is None and requisicao.pedido_numero:
+        pedido = (
+            PedidoCompra.objects.filter(ano=requisicao.pedido_ano, numero=requisicao.pedido_numero)
+            .order_by("-exercicio")
+            .first()
+        )
     if pedido is None:
         return ""  # entrada sem pedido, ou de um pedido que o Central não conhece
     marca = requisicao.recebimento_observado
@@ -510,6 +511,7 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
     if aberto is not None:
         resposta = ligar_a_mao(aberto.pk, requisicao.requisicao, extracao.importacao.inicio)
         return "LIGADO_A_MAO" if resposta.ok else ""
+    zerado = zerado_sem_aberto(pedido)
     EntradaForaDoCentral.objects.create(
         pedido=pedido,
         requisicao=requisicao,
@@ -520,7 +522,12 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
             {"codigo": i.codigo, "quantidade": format(i.quantidade.normalize(), "f")}
             for i in requisicao.itens.all()
         ],
+        sem_reserva=zerado,
     )
+    if zerado:
+        # D5 (spec 016, P3): o SCPI já mostrava o pedido zerado e nada do Central está aberto. A
+        # entrada só é registrada; uma trava já aberta continua como está.
+        return "FORA_DO_CENTRAL_ZERADO"
     travar_pedido(
         pedido.pk,
         TravaPedido.Motivo.FORA_DO_CENTRAL,
@@ -528,6 +535,102 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
         extracao=extracao,
     )
     return "FORA_DO_CENTRAL"
+
+
+def zerado_sem_aberto(pedido: PedidoCompra) -> bool:
+    """A condição de D5 (spec 016, P3, FR-024), com o pedido já travado por quem chama: a posição
+    oficial mais recente já aceita do exercício (lida do SCPI, não de um CSV) tem o pedido presente,
+    com todos os itens conhecidos presentes e o saldo do SCPI zerado em cada um, e nenhum
+    recebimento do pedido está aberto. Ausência do relatório, saldo livre zerado por reservas ou
+    conclusão deduzida não bastam."""
+    pedido = PedidoCompra.objects.get(pk=pedido.pk)
+    ultima = consultas.ultima_importacao_pedidos(pedido.exercicio)
+    if ultima is None or ultima.de_arquivo:
+        return False
+    if pedido.ausente_desde_id is not None or pedido.atualizado_por_id != ultima.pk:
+        return False
+    itens = list(pedido.itens.all())
+    if not itens or any(i.ausente_desde_id is not None or i.saldo_scpi != 0 for i in itens):
+        return False
+    return not Recebimento.objects.filter(pedido=pedido, status__in=consultas.ABERTOS).exists()
+
+
+def revisitar_pendentes() -> dict[str, int]:
+    """Depois de uma importação de pedidos aceita (spec 016, FR-027), as requisições de entrada
+    já extraídas que citam um pedido com a revisita pendente (criado por uma importação, esta ou
+    uma anterior cuja revisita falhou ou foi interrompida) passam pela conciliação das entradas de
+    fora, mesmo fora da janela de 9 dias. Sob a trava da conciliação e com o mesmo filtro do marco.
+
+    Cada requisição vale pela sua foto mais recente (extração bem-sucedida, não de arquivo): só
+    depois se vê se ela cita o pedido, para uma foto antiga nunca vencer uma posterior. O pedido vai
+    explícito até a gravação. A marca de pendente só sai do pedido cuja revisita concluiu; uma falha
+    a mantém para a próxima importação e sobe `ConciliacaoIncompleta` no fim."""
+    contagem: dict[str, int] = {}
+    falhas: list[str] = []
+    pendentes = list(PedidoCompra.objects.filter(revisita_pendente=True).order_by("pk"))
+    if not pendentes:
+        return contagem
+    with trava_conciliacao():
+        marco = consultas.marco()
+        if marco is None:
+            # Sem nenhuma extração de entradas ainda: a primeira já as verá pela conciliação comum.
+            PedidoCompra.objects.filter(pk__in=[p.pk for p in pendentes]).update(
+                revisita_pendente=False
+            )
+            return contagem
+        for pedido in pendentes:
+            try:
+                for requisicao in _fotos_mais_recentes(pedido):
+                    if regras_saidas.chave(requisicao.requisicao) <= regras_saidas.chave(marco):
+                        continue
+                    resultado = _entrada_de_fora(requisicao.extracao, requisicao, pedido)
+                    if resultado:
+                        contagem[resultado] = contagem.get(resultado, 0) + 1
+            except Exception as exc:
+                logger.exception("⚠ não foi possível revisitar o pedido %s", pedido)
+                falhas.append(f"pedido {pedido}: {exc}")
+                continue
+            PedidoCompra.objects.filter(pk=pedido.pk).update(revisita_pendente=False)
+    if falhas:
+        raise ConciliacaoIncompleta(contagem, falhas)
+    return contagem
+
+
+def _fotos_mais_recentes(pedido: PedidoCompra) -> list[RequisicaoEntradaOficial]:
+    """As requisições cuja foto mais recente (de uma extração bem-sucedida, não de arquivo) cita o
+    pedido. A foto posterior que já não o cita (o pedido trocado ou apagado no SCPI) vence, e a
+    requisição que uma extração posterior cobrindo a data dela já não traz (excluída no SCPI) fica
+    de fora, como no robô."""
+    validas = RequisicaoEntradaOficial.objects.filter(
+        extracao__importacao__situacao=Importacao.Situacao.SUCESSO
+    ).exclude(extracao__motivo=ExtracaoEntradas.Motivo.ARQUIVO)
+    citadas = set(
+        validas.filter(pedido_ano=pedido.ano, pedido_numero=pedido.numero).values_list(
+            "ano", "numero"
+        )
+    )
+    if not citadas:
+        return []
+    fotos = (
+        validas.filter(numero__in={n for _, n in citadas})
+        .select_related("extracao__importacao")
+        .prefetch_related("itens")
+        .order_by("ano", "numero", "-extracao__importacao__inicio", "-pk")
+    )
+    from compras.robo import _sumiu_depois  # o robô importa este módulo
+
+    escolhidas: list[RequisicaoEntradaOficial] = []
+    vistas: set[tuple[int, int]] = set()
+    for foto in fotos:
+        chave = (foto.ano, foto.numero)
+        if chave not in citadas or chave in vistas:
+            continue
+        vistas.add(chave)
+        if (foto.pedido_ano, foto.pedido_numero) == (pedido.ano, pedido.numero) and not (
+            _sumiu_depois(foto)
+        ):
+            escolhidas.append(foto)
+    return escolhidas
 
 
 class ConciliacaoIncompleta(Exception):

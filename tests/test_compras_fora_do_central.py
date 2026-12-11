@@ -322,3 +322,158 @@ def test_e_esta_de_uma_entrada_ja_refletida_nao_trava_o_pedido(pedido, usuario, 
     assert resposta.ok, resposta.mensagem
     _importar_pedidos(scpi)  # nada mudou no SCPI
     assert not TravaPedido.objects.filter(motivo="JA_ENTROU").exists()
+
+
+# --- Spec 016, PR 3: D5 (pedido já zerado) e a revisita das pendentes -------------------------
+
+
+def _zerar_na_posicao(pedido, imp):
+    """Como a posição completa (PR 4) traria o pedido: presente e com o saldo do SCPI zerado em
+    todos os itens, na importação aceita mais recente."""
+    from compras.models import ItemPedidoCompra, PedidoCompra
+
+    PedidoCompra.objects.filter(pk=pedido.pk).update(ausente_desde=None, atualizado_por=imp)
+    ItemPedidoCompra.objects.filter(pedido=pedido).update(saldo_scpi=0, ausente_desde=None)
+
+
+def test_d5_pedido_zerado_sem_aberto_registra_sem_reserva_e_sem_trava(pedido, scpi, com_marco):
+    imp = _importar_pedidos(scpi)
+    _zerar_na_posicao(pedido, imp)
+    scpi.entrada_manual((pedido.ano, pedido.numero), {1: "8"}, data=timezone.localdate(), nf="900")
+    call_command("conciliar_entradas")
+    (entrada,) = EntradaForaDoCentral.objects.all()
+    assert entrada.sem_reserva
+    assert not TravaPedido.objects.filter(motivo="FORA_DO_CENTRAL").exists()
+    assert not any(consultas.reservado_por_item(pedido).values())  # nada reservado
+    # A mesma requisição numa segunda extração não é registrada de novo (FR-026).
+    call_command("conciliar_entradas")
+    assert EntradaForaDoCentral.objects.count() == 1
+
+
+def test_d5_nao_vale_com_item_ausente_com_aberto_ou_com_a_posicao_de_um_csv(
+    pedido, scpi, com_marco, usuario
+):
+    from catalogo.models import Importacao
+    from compras.conciliacao import zerado_sem_aberto
+    from compras.models import ItemPedidoCompra
+
+    imp = _importar_pedidos(scpi)
+    _zerar_na_posicao(pedido, imp)
+    assert zerado_sem_aberto(pedido)
+    ItemPedidoCompra.objects.filter(pedido=pedido, item=2).update(ausente_desde=imp)
+    assert not zerado_sem_aberto(pedido)  # item ausente: a posição não prova o zero (FR-024)
+    _zerar_na_posicao(pedido, imp)
+    Importacao.objects.filter(pk=imp.pk).update(de_arquivo=True)
+    assert not zerado_sem_aberto(pedido)  # um CSV não é a posição oficial
+    Importacao.objects.filter(pk=imp.pk).update(de_arquivo=False)
+    from compras.models import PedidoCompra
+
+    PedidoCompra.objects.filter(pk=pedido.pk).update(ausente_desde=imp)
+    assert not zerado_sem_aberto(pedido)  # ausente do relatório
+    _zerar_na_posicao(pedido, imp)
+    ItemPedidoCompra.objects.filter(pedido=pedido).update(saldo_scpi=1)
+    r = preparar(pedido, usuario, {1: "1"})
+    ItemPedidoCompra.objects.filter(pedido=pedido).update(saldo_scpi=0)
+    assert not zerado_sem_aberto(pedido)  # recebimento aberto
+    assert r.status == "PREPARADO"
+
+
+def test_d5_com_a_posicao_ainda_com_saldo_reserva_e_trava(pedido, scpi, com_marco):
+    _importar_pedidos(scpi)
+    scpi.entrada_manual((pedido.ano, pedido.numero), {1: "8"}, data=timezone.localdate(), nf="900")
+    call_command("conciliar_entradas")
+    (entrada,) = EntradaForaDoCentral.objects.all()
+    assert not entrada.sem_reserva
+    assert TravaPedido.objects.filter(motivo="FORA_DO_CENTRAL", destravada_em__isnull=True).exists()
+
+
+def test_d5_mantem_a_trava_fora_do_central_ja_aberta(pedido, scpi, com_marco):
+    imp = _importar_pedidos(scpi)
+    trava = servicos.travar_pedido(pedido.pk, TravaPedido.Motivo.FORA_DO_CENTRAL, "anterior")
+    _zerar_na_posicao(pedido, imp)
+    scpi.entrada_manual((pedido.ano, pedido.numero), {1: "8"}, data=timezone.localdate(), nf="900")
+    call_command("conciliar_entradas")
+    assert EntradaForaDoCentral.objects.get().sem_reserva
+    assert list(TravaPedido.objects.filter(motivo="FORA_DO_CENTRAL")) == [trava]
+    trava.refresh_from_db()
+    assert trava.aberta
+
+
+def test_requisicao_de_pedido_desconhecido_e_revisitada_quando_a_importacao_o_cria(
+    pedido, scpi, com_marco
+):
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+    assert not EntradaForaDoCentral.objects.exists()  # o pedido 600 ainda não existe no Central
+    imp = _importar_pedidos(scpi)
+    (entrada,) = EntradaForaDoCentral.objects.all()
+    assert (entrada.pedido.numero, entrada.numero) == (600, 3493)
+    assert TravaPedido.objects.filter(pedido=entrada.pedido, motivo="FORA_DO_CENTRAL").exists()
+    assert any("revisitada" in a for a in imp.avisos)
+    _importar_pedidos(scpi)
+    assert EntradaForaDoCentral.objects.count() == 1  # uma vez só
+
+
+def test_revisita_que_falha_fica_pendente_e_a_importacao_seguinte_tenta_de_novo(
+    pedido, scpi, com_marco, monkeypatch
+):
+    from compras import conciliacao
+    from compras.models import PedidoCompra
+
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+
+    def ocupada(*args, **kwargs):
+        raise conciliacao.ConciliacaoEmAndamento("trava ocupada")
+
+    with monkeypatch.context() as m:
+        m.setattr(conciliacao, "trava_conciliacao", ocupada)
+        imp = _importar_pedidos(scpi)
+    assert any("não foram revisitadas" in a for a in imp.avisos)
+    assert not EntradaForaDoCentral.objects.exists()
+    novo = PedidoCompra.objects.get(numero=600)
+    assert novo.revisita_pendente and novo.criado_por_id == imp.pk
+    # A importação seguinte não criou o pedido, mas a revisita pendente continua (FR-027).
+    _importar_pedidos(scpi)
+    (entrada,) = EntradaForaDoCentral.objects.all()
+    assert entrada.pedido_id == novo.pk
+    novo.refresh_from_db()
+    assert not novo.revisita_pendente
+
+
+def test_revisita_usa_a_foto_mais_recente_da_requisicao(pedido, scpi, com_marco):
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+    # No SCPI, a requisição passou a citar outro pedido: a extração seguinte já a traz assim.
+    scpi.salvas[-1].pedido = (pedido.ano, 700)
+    call_command("conciliar_entradas")
+    _importar_pedidos(scpi)
+    assert not EntradaForaDoCentral.objects.exists()
+    assert not TravaPedido.objects.filter(pedido__numero=600).exists()
+
+
+def test_revisita_ignora_a_requisicao_que_uma_extracao_posterior_ja_nao_traz(
+    pedido, scpi, com_marco
+):
+    _importar_pedidos(scpi)
+    scpi.pedido(pedido.ano, 600, {1: ("006.011.020", "30")})
+    scpi.entrada_manual((pedido.ano, 600), {1: "5"}, data=timezone.localdate(), nf="321")
+    call_command("conciliar_entradas")
+    scpi.salvas.pop()  # excluída no SCPI: a extração seguinte cobre a data e não a traz
+    call_command("conciliar_entradas")
+    _importar_pedidos(scpi)
+    assert not EntradaForaDoCentral.objects.exists()
+
+
+def test_importacao_grava_o_filtro_e_a_marca_de_nao_completa(scpi):
+    from compras.models import ImportacaoPedidos
+
+    imp = _importar_pedidos(scpi)
+    registro = ImportacaoPedidos.objects.get(importacao=imp)
+    assert (registro.filtro, registro.completa) == ("com_saldo", False)

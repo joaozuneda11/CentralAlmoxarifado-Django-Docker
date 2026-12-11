@@ -157,12 +157,12 @@ No mesmo arquivo, `tests/test_compras_lista.py`: escreva em sequência.
 
 ## Phase 6: User Story 5 - Entrada de fora num pedido zerado (P3, PR 3) — esboço
 
-Detalhar depois que o PR 2 entrar ([contracts/importacao.md](contracts/importacao.md#pr-3--esboço), R13, R14).
+Detalhado e entregue depois do PR 2 ([contracts/importacao.md](contracts/importacao.md#pr-3--esboço), R13, R14). A revisita pega as requisições dos pedidos que a importação criou (`criado_por`, do PR 2), pela extração mais recente que ainda as tem; a posição de um CSV (`de_arquivo`) não serve a D5.
 
-- [ ] T042 [US5] Testes de D5 (presente e zerado, todos os itens presentes, sem aberto → sem reserva nem trava; item ausente impede D5 → reserva e trava como na spec 014 (FR-024); trava aberta intacta; posição aceita mais recente no instante) e da revisita (pendente vira entrada uma vez só) em `tests/test_compras_fora_do_central.py`
-- [ ] T043 [US5] `EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos` e a migration `compras/0012`
-- [ ] T044 [US5] D5 em `compras/conciliacao.py` (`_entrada_de_fora`) e a reserva ignorando `sem_reserva` em `compras/consultas.py`
-- [ ] T045 [US5] `revisitar_pendentes(exercicio)` chamado depois da importação aceita, sob a trava da conciliação de entradas
+- [x] T042 [US5] Testes de D5 (presente e zerado, todos os itens presentes, sem aberto → sem reserva nem trava; item ausente impede D5 → reserva e trava como na spec 014 (FR-024); trava aberta intacta; posição aceita mais recente no instante) e da revisita (pendente vira entrada uma vez só) em `tests/test_compras_fora_do_central.py`
+- [x] T043 [US5] `EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos` e a migration `compras/0012`
+- [x] T044 [US5] D5 em `compras/conciliacao.py` (`_entrada_de_fora`) e a reserva ignorando `sem_reserva` em `compras/consultas.py`
+- [x] T045 [US5] `revisitar_pendentes(exercicio)` chamado depois da importação aceita, sob a trava da conciliação de entradas
 
 ---
 

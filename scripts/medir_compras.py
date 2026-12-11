@@ -14,7 +14,9 @@ os que já existiam mais os da carga (sem ele não se prova que nada se perdeu e
 
 A senha vem de --senha ou da variável MEDIR_SENHA. Critério de P7: p95 ≤ 2,0 s em cada operação,
 sem erro. Com `--pedido` (o da carga, com 5.000 eventos), mede também a primeira abertura da linha
-do tempo e o bloco seguinte, e confere que os blocos trazem todos os eventos sem repetição.
+do tempo e o bloco seguinte, e confere que os blocos trazem todos os eventos sem repetição: o
+`--eventos` é o total exato que o `carga_historico.py` imprime (os sintéticos mais os que o pedido
+já tinha).
 """
 
 from __future__ import annotations
@@ -115,8 +117,8 @@ def blocos_sem_perda(cliente, args) -> tuple[bool, str]:
             return False, f"cursor repetido no bloco {blocos}"
         vistos.add(caminho)
         _, status, corpo = cliente.get(caminho)
-    ok = status == 200 and len(eventos) >= args.eventos
-    return ok, f"{len(eventos)} eventos distintos em {blocos} blocos (mínimo {args.eventos})"
+    ok = status == 200 and len(eventos) == args.eventos
+    return ok, f"{len(eventos)} eventos distintos em {blocos} blocos (esperados {args.eventos})"
 
 
 def paginas_sem_perda(cliente: Cliente, caminho: str, esperado: int) -> tuple[bool, str]:
@@ -217,7 +219,9 @@ def main() -> int:
         "--pedido", type=int, help="pk de um pedido para medir a abertura e a linha do tempo"
     )
     parser.add_argument(
-        "--eventos", type=int, default=5000, help="eventos que a linha do tempo deve mostrar"
+        "--eventos",
+        type=int,
+        help="total exato de eventos do pedido, como a carga imprime (obrigatório com --pedido)",
     )
     parser.add_argument(
         "--esperado",
@@ -225,7 +229,10 @@ def main() -> int:
         required=True,
         help="quantos pedidos o filtro Todos deve listar (sem o total, a perda não se prova)",
     )
-    return medir(parser.parse_args())
+    args = parser.parse_args()
+    if args.pedido is not None and args.eventos is None:
+        parser.error("--pedido exige --eventos com o total exato que a carga imprimiu")
+    return medir(args)
 
 
 if __name__ == "__main__":

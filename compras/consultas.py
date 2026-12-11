@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from django.db.models import CharField, Count, F, OuterRef, Q, Subquery, Value, Window
+from django.db.models import CharField, Count, Exists, F, OuterRef, Q, Subquery, Value, Window
 from django.db.models.functions import Coalesce, Lag
 from django.utils import timezone
 
@@ -94,7 +94,8 @@ def _reserva_das_entradas_fora_do_central(pedido, inicio, reservado) -> None:
     no pedido, reservam em cada item."""
     from compras.models import EntradaForaDoCentral
 
-    entradas = list(EntradaForaDoCentral.objects.filter(pedido=pedido))
+    # A registrada por D5 (pedido já zerado no SCPI, spec 016) não reserva nada.
+    entradas = list(EntradaForaDoCentral.objects.filter(pedido=pedido, sem_reserva=False))
     if not entradas:
         return
     por_codigo: dict[str, list[ItemPedidoCompra]] = defaultdict(list)
@@ -1010,31 +1011,36 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
         )
 
     # Recebimentos: preparado, alterado, cancelado, lançado à mão.
-    preparados = list(
+    # A NF da preparação: a de antes da primeira edição que a trocou (uma linha por recebimento,
+    # escolhida no banco), senão a de hoje. Com uma edição de antes do histórico (legado), a NF
+    # da preparação não é conhecida e não aparece.
+    alteracoes = AlteracaoRecebimento.objects.filter(recebimento_id=OuterRef("pk"))
+    preparados = (
         Recebimento.objects.filter(pedido=pedido)
         .filter(_abaixo(antes, "preparado", "preparado_em", ("id",)))
         .select_related("preparado_por")
+        .annotate(
+            nf_trocada=Subquery(
+                alteracoes.filter(legado=False)
+                .exclude(nf_anterior="")
+                .order_by("momento", "id")
+                .values("nf_anterior")[:1]
+            ),
+            editado_antes=Exists(
+                alteracoes.filter(legado=True, tipo=AlteracaoRecebimento.Tipo.ALTERADO)
+            ),
+        )
         .order_by("-preparado_em", "-id")[:limite]
     )
-    # A NF da preparação: a de antes da primeira edição que a trocou, senão a de hoje.
-    nf_da_preparacao: dict[int, str] = {}
-    for recebimento_id, nf in (
-        AlteracaoRecebimento.objects.filter(recebimento_id__in=[r.pk for r in preparados])
-        .exclude(nf_anterior="")
-        .order_by("-momento", "-id")
-        .values_list("recebimento_id", "nf_anterior")
-    ):
-        nf_da_preparacao[recebimento_id] = nf
     for r in preparados:
-        nf = nf_da_preparacao.get(r.pk, r.nf)
+        texto = f"{r.rotulo} preparado por {_nome(r.preparado_por)}"
+        detalhe = ""
+        if r.editado_antes:
+            detalhe = "NF da preparação não registrada (editado antes do histórico)"
+        else:
+            texto = f"{texto} (NF {r.nf_trocada or r.nf})"
         eventos.append(
-            Evento(
-                *_quando(r.preparado_em),
-                "preparado",
-                (r.pk,),
-                f"{r.rotulo} preparado por {_nome(r.preparado_por)} (NF {nf})",
-                link=link(r.pk),
-            )
+            Evento(*_quando(r.preparado_em), "preparado", (r.pk,), texto, detalhe, link(r.pk))
         )
     for tipo, codigo in (
         ("alterado", AlteracaoRecebimento.Tipo.ALTERADO),
@@ -1168,6 +1174,7 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
                 "fora",
                 (e.pk,),
                 f"Entrada fora do Central: requisição {req.requisicao}, NF {req.nf or '—'}",
+                "pedido já zerado no SCPI: sem reserva e sem trava" if e.sem_reserva else "",
             )
         )
 

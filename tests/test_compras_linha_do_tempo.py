@@ -257,6 +257,24 @@ def test_a_preparacao_mostra_a_nf_de_entao_e_a_edicao_a_troca(pedido, usuario):
 
 
 @pytest.mark.django_db
+def test_recebimento_editado_antes_do_historico_nao_mostra_a_nf_da_preparacao(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10"}, nf="1234")
+    AlteracaoRecebimento.objects.create(
+        recebimento=r,
+        pedido=pedido,
+        versao=1,
+        momento=timezone.now(),
+        legado=True,
+        tipo="ALTERADO",
+    )
+    bloco, _ = consultas.eventos_do_pedido(pedido)
+    (preparado,) = [e for e in bloco if e.tipo == "preparado"]
+    nome = usuario.get_full_name() or usuario.username
+    assert preparado.texto == f"{r.rotulo} preparado por {nome}"
+    assert "não registrada" in preparado.detalhe
+
+
+@pytest.mark.django_db
 def test_conferencias_mostram_a_primeira_e_cada_mudanca_mesmo_a_volta(pedido, usuario):
     r = preparar(pedido, usuario, {1: "10"})
     for veredito in ("COMPROVADO", "COMPROVADO", "DIVERGENTE", "DIVERGENTE", "COMPROVADO"):
