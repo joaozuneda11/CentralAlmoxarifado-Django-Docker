@@ -5,6 +5,7 @@ tabela de rotas (`contas.acesso.REGRAS_POR_ROTA`, permissão `contas.receber_com
 """
 
 import re
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -16,19 +17,42 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from catalogo.models import Material
+from catalogo.models import Importacao, Material
 from compras import consultas, regras, servicos
+from compras import situacao as situacao_pedido
 from compras.forms import FormularioCancelamento, FormularioRecebimento
-from compras.models import ItemPedidoCompra, PedidoCompra, Recebimento, TravaPedido
-from pedidos.regras import qtd_br
+from compras.models import (
+    EntradaForaDoCentral,
+    ItemPedidoCompra,
+    PedidoCompra,
+    Recebimento,
+    TravaPedido,
+)
+from pedidos.regras import norm_u, qtd_br
 
 POR_PAGINA = 50
 RE_NUMERO_PEDIDO = re.compile(r"^(\d{1,5})(?:/(\d{2}))?$")
-ABERTOS = ("PREPARADO", "ERRO", "EM_LANCAMENTO", "VERIFICAR")
-FILTROS = [("", "Todos"), ("aberto", "Com recebimento aberto"), ("travados", "Travados")]
+ABERTOS = consultas.ABERTOS
+# Os filtros da lista (spec 016, research R3). Os três primeiros mantêm o valor de antes, para os
+# links antigos; "" (Com saldo) é o padrão e não muda (SC-006).
+FILTROS = [
+    ("", "Com saldo"),
+    ("aberto", "Com recebimento aberto"),
+    ("travados", "Travados"),
+    ("concluidos", "Concluídos"),
+    ("anulados", "Anulados ou excluídos"),
+    ("outras", "Outras situações finais"),
+    ("todos", "Todos"),
+]
+ROTULOS_FILTRO = dict(FILTROS)
+FILTROS_POR_SITUACAO = ("concluidos", "anulados", "outras")
+TODOS_EXERCICIOS = "todos"
 
 
 def _busca(consulta, texto: str):
+    """Número do pedido, fornecedor (código exato ou parte do nome), código do material (parte) e,
+    se o termo for só dígitos, a NF dos recebimentos (qualquer estado) e das entradas de fora
+    ligadas ao pedido, por igualdade sem os zeros à esquerda (spec 016, research R4)."""
     texto = texto.strip()
     if not texto:
         return consulta
@@ -36,44 +60,113 @@ def _busca(consulta, texto: str):
     condicao |= Q(itens__codigo__icontains=texto)
     casou = RE_NUMERO_PEDIDO.match(texto)
     if casou:
-        condicao |= Q(numero=int(casou.group(1)))
+        numero = Q(numero=int(casou.group(1)))
         if casou.group(2):
-            condicao &= Q(ano=2000 + int(casou.group(2)))
+            numero &= Q(ano=2000 + int(casou.group(2)))
+        condicao |= numero
+    sem_espacos = texto.replace(" ", "")
+    nf = sem_espacos.lstrip("0")
+    if sem_espacos.isdigit() and nf:
+        condicao |= Q(Exists(Recebimento.objects.filter(pedido=OuterRef("pk"), nf=nf)))
+        condicao |= Q(
+            Exists(EntradaForaDoCentral.objects.filter(pedido=OuterRef("pk"), requisicao__nf=nf))
+        )
     return consulta.filter(condicao).distinct()
 
 
-@login_required
-def pedidos(request):
-    """Os pedidos do exercício com item com saldo ou recebimento aberto."""
+def _exercicio(valor: str | None, atual: int) -> int | None:
+    """O exercício da lista: o ano pedido, `None` em "Todos os exercícios"; o valor que não é
+    um ano volta ao corrente (spec 016, research R5)."""
+    if valor == TODOS_EXERCICIOS:
+        return None
+    # Só os dígitos ASCII: `isdigit()` aceita "²", que o `int` recusa.
+    if valor and re.fullmatch(r"[0-9]{4}", valor) and 2000 <= int(valor) <= 2100:
+        return int(valor)
+    return atual
+
+
+def _consulta_base(exercicio: int | None, busca: str):
     abertos = Recebimento.objects.filter(pedido=OuterRef("pk"), status__in=ABERTOS)
-    # Item disponível, como a `regras.disponibilidade` (as 3 casas ficam para o detalhe): controle
-    # por quantidade, saldo > 0, presente e com o código no cadastro, visível.
+    travas = TravaPedido.objects.filter(pedido=OuterRef("pk"), destravada_em__isnull=True)
+    consulta = PedidoCompra.objects.select_related("atualizado_por")
+    if exercicio is not None:
+        consulta = consulta.filter(exercicio=exercicio)
+    consulta = consulta.annotate(tem_aberto=Exists(abertos), tem_trava=Exists(travas))
+    return _busca(consulta, busca)
+
+
+def _com_saldo(consulta):
+    """O filtro padrão, como antes da spec 016 (SC-006): item disponível, como a
+    `regras.disponibilidade` (as 3 casas ficam para o detalhe): controle por quantidade, saldo > 0,
+    presente e com o código no cadastro, visível; ou um recebimento aberto."""
     com_saldo = ItemPedidoCompra.objects.filter(
         pedido=OuterRef("pk"),
         controle="Q",
         saldo_scpi__gt=0,
         ausente_desde__isnull=True,
     ).filter(Exists(Material.objects.filter(codigo=OuterRef("codigo"), oculto=False)))
-    travas = TravaPedido.objects.filter(pedido=OuterRef("pk"), destravada_em__isnull=True)
-    consulta = (
-        PedidoCompra.objects.filter(exercicio=timezone.localdate().year)
-        .annotate(tem_aberto=Exists(abertos), tem_saldo=Exists(com_saldo), tem_trava=Exists(travas))
-        .filter(Q(tem_aberto=True) | Q(tem_saldo=True, ausente_desde__isnull=True))
+    return consulta.annotate(tem_saldo=Exists(com_saldo)).filter(
+        Q(tem_aberto=True) | Q(tem_saldo=True, ausente_desde__isnull=True)
     )
-    filtro = request.GET.get("filtro", "")
+
+
+ORDEM = ("-ano", "-numero", "-exercicio")
+
+
+def filtrar(consulta, filtro: str):
+    """A consulta (ou a lista, nos filtros por situação) dos pedidos do filtro. Os filtros por
+    situação pré-selecionam em SQL e decidem pela regra pura (research R2)."""
     if filtro == "aberto":
-        consulta = consulta.filter(tem_aberto=True)
-    elif filtro == "travados":
-        consulta = consulta.filter(tem_trava=True)
-    busca = request.GET.get("q", "")
-    consulta = _busca(consulta, busca)
-    pagina = Paginator(consulta.order_by("-ano", "-numero"), POR_PAGINA).get_page(
-        request.GET.get("pagina")
-    )
-    estados = consultas.estados_dos_pedidos(list(pagina.object_list))
-    for pedido in pagina.object_list:
+        return consulta.filter(tem_aberto=True).order_by(*ORDEM)
+    if filtro == "travados":
+        return consulta.filter(tem_trava=True).order_by(*ORDEM)
+    if filtro == "todos":
+        return consulta.order_by(*ORDEM)
+    if filtro in FILTROS_POR_SITUACAO:
+        candidatos = list(consultas.preselecao_situacao(consulta).order_by(*ORDEM))
+        situacoes = consultas.situacoes_dos_pedidos(candidatos)
+        return [p for p in candidatos if situacao_pedido.no_filtro(situacoes[p.pk], filtro)]
+    return _com_saldo(consulta).order_by(*ORDEM)
+
+
+def _query(**valores) -> str:
+    return urlencode({k: v for k, v in valores.items() if v not in ("", None)})
+
+
+@login_required
+def pedidos(request):
+    """Os pedidos de compra, por situação, exercício e busca (spec 016, contrato da lista)."""
+    atual = timezone.localdate().year
+    exercicio = _exercicio(request.GET.get("exercicio"), atual)
+    exercicio_param = TODOS_EXERCICIOS if exercicio is None else str(exercicio)
+    filtro = request.GET.get("filtro", "")
+    if filtro not in ROTULOS_FILTRO:
+        filtro = ""
+    busca = request.GET.get("q", "").strip()
+    consulta = _consulta_base(exercicio, busca)
+    pagina = Paginator(filtrar(consulta, filtro), POR_PAGINA).get_page(request.GET.get("pagina"))
+    lista = list(pagina.object_list)
+    situacoes = consultas.situacoes_dos_pedidos(lista)
+    estados = consultas.estados_dos_pedidos(lista)
+    ultimas = consultas.ultima_entrega([p.pk for p in lista])
+    for pedido in lista:
+        pedido.situacao = situacoes[pedido.pk]
         pedido.estado = estados[pedido.pk]
         pedido.estado_texto = consultas.ESTADOS[pedido.estado]
+        pedido.ultima_entrega = ultimas.get(pedido.pk)
+    pagina.object_list = lista
+    vazio = None
+    if not lista and filtro != "todos":
+        vazio = {"total_todos": consulta.count()}
+        vazio["link_todos"] = _query(q=busca, exercicio=exercicio_param, filtro="todos")
+    elif not lista and exercicio is not None:
+        vazio = {"total_todos": 0}
+    if vazio is not None and exercicio is not None:
+        vazio["link_exercicios"] = _query(q=busca, exercicio=TODOS_EXERCICIOS, filtro="todos")
+    exercicios = sorted(
+        set(PedidoCompra.objects.values_list("exercicio", flat=True).distinct()) | {atual},
+        reverse=True,
+    )
     return render(
         request,
         "compras/pedidos.html",
@@ -81,8 +174,19 @@ def pedidos(request):
             "pagina": pagina,
             "busca": busca,
             "filtro": filtro,
-            "filtros": FILTROS,
-            "ultima_importacao": consultas.ultima_importacao_pedidos(timezone.localdate().year),
+            "filtro_rotulo": ROTULOS_FILTRO[filtro],
+            "filtros": [
+                (valor, rotulo, _query(q=busca, exercicio=exercicio_param, filtro=valor))
+                for valor, rotulo in FILTROS
+            ],
+            "exercicio": exercicio_param,
+            "exercicio_ano": exercicio,
+            "exercicios": exercicios,
+            "todos_exercicios": exercicio is None,
+            "modo_filtrado": consultas.modo_do_exercicio(exercicio or atual)
+            == situacao_pedido.FILTRADO,
+            "vazio": vazio,
+            "ultima_importacao": consultas.ultima_importacao_pedidos(exercicio or atual),
         },
     )
 
@@ -97,20 +201,62 @@ def _pedido_com_saldos(pk: int, *, ignorar: int | None = None):
 @login_required
 @never_cache
 def pedido(request, pk):
+    """O pedido em qualquer situação e exercício (spec 016, contrato da página): o cabeçalho com a
+    situação, os itens com o recebido, a última entrada e o estoque de hoje, as entregas e as
+    diferenças para o SCPI. Receber só onde a spec 014 já deixava."""
     pedido, linhas, estado = _pedido_com_saldos(pk)
+    situacao = consultas.situacoes_dos_pedidos([pedido])[pedido.pk]
+    montagem = consultas.entregas_do_pedido(pedido, [linha.item for linha in linhas])
+    estoques = consultas.estoque_dos_itens([linha.item.codigo for linha in linhas])
+    itens = [
+        {
+            "linha": linha,
+            "item": linha.item,
+            "resumo": montagem.resumo[linha.item.pk],
+            "estoque": estoques[norm_u(linha.item.codigo)],
+            "por_quantidade": linha.item.controle == regras.CONTROLE_QUANTIDADE,
+            "ausente": linha.item.ausente_desde_id is not None,
+        }
+        for linha in linhas
+    ]
+    ausentes_em = {
+        imp.pk: imp.inicio
+        for imp in Importacao.objects.filter(
+            pk__in={i.ausente_desde_id for i in pedido.itens.all()} | {pedido.ausente_desde_id}
+        )
+    }
+    ultima_importacao = consultas.ultima_importacao_pedidos(pedido.exercicio)
+    # A data dos números de cada item: a última importação (presente) ou a última antes do sumiço.
+    posicoes = consultas.posicoes_antes(pedido.exercicio, ausentes_em)
+    for dados in itens:
+        sumiu = dados["item"].ausente_desde_id
+        dados["ausente_em"] = ausentes_em.get(sumiu)
+        if sumiu is None:
+            dados["posicao_em"] = ultima_importacao.inicio if ultima_importacao else None
+        else:
+            dados["posicao_em"] = posicoes.get(sumiu)
     return render(
         request,
         "compras/pedido.html",
         {
             "pedido": pedido,
             "linhas": linhas,
+            "itens": itens,
             "estado": estado,
             "estado_texto": consultas.ESTADOS[estado],
+            "situacao": situacao,
+            "ausente_em": ausentes_em.get(pedido.ausente_desde_id),
+            "entregas": montagem.entregas,
+            "diferencas_codigo": montagem.diferencas_codigo,
+            "com_diferenca": any(
+                d["resumo"].diferenca_scpi for d in itens if d["resumo"].diferenca_scpi
+            )
+            or any(d.diferenca for d in montagem.diferencas_codigo),
             "recusa": consultas.recusa_do_pedido(estado),
             "recebimentos": pedido.recebimentos.select_related("preparado_por"),
             "travas": consultas.travas_abertas(pedido),
             "entradas_fora": pedido.entradas_fora_do_central.select_related("requisicao"),
-            "ultima_importacao": consultas.ultima_importacao_pedidos(pedido.exercicio),
+            "ultima_importacao": ultima_importacao,
             "pode_receber": estado in ("disponivel", "precisa_conferencia")
             and any(linha.motivo is None and linha.saldo_livre > 0 for linha in linhas),
         },

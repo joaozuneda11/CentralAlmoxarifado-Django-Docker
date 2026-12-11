@@ -2,28 +2,42 @@
 {% block title %}Compras — Central Almoxarifado{% endblock %}
 {% block rotulo %}Compras{% endblock %}
 {% block heading %}Pedidos de compra{% endblock %}
-{% block sub %}Pedidos do exercício com material a receber. Prepare o recebimento de uma nota fiscal; o robô a lança no SCPI.{% endblock %}
+{% block sub %}Os pedidos do exercício, com material a receber ou já encerrados. Prepare o recebimento de uma nota fiscal; o robô a lança no SCPI.{% endblock %}
 
 {% block page %}
 <div class="pilha-larga">
   <section class="cartao" aria-labelledby="titulo-busca">
     <h2 class="cartao-titulo" id="titulo-busca">Buscar</h2>
+    {# O filtro vai escondido: buscar ou trocar o exercício mantém a situação escolhida. #}
     <form method="get" class="pilha-larga">
+      <input type="hidden" name="filtro" value="{{ filtro }}">
       <div class="campo">
-        <label class="campo-rotulo" for="q">Pedido, fornecedor ou código do material</label>
-        <input id="q" class="campo-entrada" type="search" name="q" value="{{ busca }}" autocomplete="off" placeholder="514, 00514/26, 19502 ou 006.011.020">
+        <label class="campo-rotulo" for="q">Pedido, fornecedor, código do material ou NF</label>
+        <input id="q" class="campo-entrada" type="search" name="q" value="{{ busca }}" autocomplete="off" placeholder="514, 00514/26, 19502, 006.011.020 ou 1234">
       </div>
-      <fieldset class="grupo-opcoes">
-        <legend class="campo-rotulo">Mostrar</legend>
-        {% for valor, rotulo in filtros %}<label class="campo-check"><input type="radio" name="filtro" value="{{ valor }}"{% if filtro == valor %} checked{% endif %}><span>{{ rotulo }}</span></label>{% endfor %}
-      </fieldset>
+      <div class="campo">
+        <label class="campo-rotulo" for="exercicio">Exercício</label>
+        <select id="exercicio" class="campo-entrada" name="exercicio">
+          {% for ano in exercicios %}<option value="{{ ano }}"{% if exercicio_ano == ano %} selected{% endif %}>{{ ano }}</option>{% endfor %}
+          <option value="todos"{% if todos_exercicios %} selected{% endif %}>Todos os exercícios</option>
+        </select>
+      </div>
       <div class="acoes"><button type="submit" class="botao botao-primario">{% include "interface/_icone.html" with nome="busca" %}Buscar</button></div>
     </form>
   </section>
 
   <section class="cartao" aria-labelledby="titulo-lista">
     <h2 class="cartao-titulo" id="titulo-lista">Pedidos</h2>
-    <p class="texto-secundario texto-pequeno">{% if ultima_importacao %}Saldos do SCPI de {{ ultima_importacao.inicio|date:"d/m/Y H:i" }}.{% else %}Os pedidos ainda não foram importados: use a aba Pedidos de compra, em Automações.{% endif %}</p>
+    {# Cada situação é um link com a busca e o exercício: "Todos" fica a um clique, sem redigitar. #}
+    <nav class="segmentos" aria-label="Situação">
+      <div class="segmentos-lista">
+        {% for valor, rotulo, query in filtros %}<a class="segmento" href="?{{ query }}"{% if filtro == valor %} aria-current="page"{% endif %}><span class="segmento-texto">{% include "interface/_icone.html" with nome="check" %}{{ rotulo }}</span></a>{% endfor %}
+      </div>
+    </nav>
+    <p class="texto-secundario texto-pequeno">{% if ultima_importacao %}Saldos do SCPI de {{ ultima_importacao.inicio|date:"d/m/Y H:i" }}.{% else %}Os pedidos ainda não foram importados: use a aba Pedidos de compra, em Automações.{% endif %}{% if modo_filtrado %} O SCPI só informa os pedidos com saldo: o pedido que sai da importação tem a situação deduzida pelos recebimentos do Central ou fica como não confirmada.{% endif %}</p>
+    {% if filtro == "anulados" and modo_filtrado %}
+    <div class="aviso aviso-info" role="status">{% include "interface/_icone.html" with nome="info" %}<p>Anulados e excluídos só aparecem depois que a importação completa dos pedidos for aprovada.</p></div>
+    {% endif %}
     {% if pagina.paginator.count %}
     <div class="tabela-rolagem">
       <table class="tabela tabela-pedidos">
@@ -33,25 +47,33 @@
             <th scope="col">Data</th>
             <th scope="col">Fornecedor</th>
             <th scope="col">Situação</th>
-            <th scope="col">Recebimentos abertos</th>
+            <th scope="col">Última entrega</th>
           </tr>
         </thead>
         <tbody>
           {% for p in pagina %}
           <tr>
-            <td class="col-numero"><a href="{% url 'compras:pedido' p.pk %}"><span class="mono">{{ p.rotulo }}</span></a></td>
+            <td class="col-numero"><a href="{% url 'compras:pedido' p.pk %}"><span class="mono">{{ p.rotulo }}</span></a>{% if todos_exercicios %}<span class="texto-secundario texto-pequeno"> exercício {{ p.exercicio }}</span>{% endif %}</td>
             <td class="tabela-data col-data">{{ p.data|date:"d/m/Y" }}</td>
             <td data-rotulo="Fornecedor"><span class="mono">{{ p.fornecedor_codigo }}</span> {{ p.fornecedor_nome }}</td>
-            <td data-rotulo="Situação">{% include "compras/_estado.html" with estado=p.estado estado_texto=p.estado_texto %}{% if p.tem_trava %} <span class="selo selo-aviso">Com trava</span>{% endif %}</td>
-            <td data-rotulo="Recebimentos abertos">{% if p.tem_aberto %}Sim{% else %}—{% endif %}</td>
+            <td data-rotulo="Situação">{% include "compras/_situacao.html" with situacao=p.situacao estado=p.estado estado_texto=p.estado_texto tem_trava=p.tem_trava tem_aberto=p.tem_aberto %}</td>
+            <td data-rotulo="Última entrega" class="tabela-data">{% if p.ultima_entrega %}{{ p.ultima_entrega|date:"d/m/Y" }}{% else %}<span class="texto-secundario">Sem entrega identificada</span>{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% include "interface/_paginacao.html" with pagina=pagina parametro="pagina" rotulo="Paginação dos pedidos" rotulo_item="pedido" rotulo_item_plural="pedidos" %}
+    {% elif vazio.total_todos %}
+    <div class="vazio">
+      <p class="vazio-titulo">Nenhum pedido em "{{ filtro_rotulo }}"{% if busca %} para "{{ busca }}"{% endif %}.</p>
+      <p>{{ vazio.total_todos }} pedido{{ vazio.total_todos|pluralize }} em outras situações. <a href="?{{ vazio.link_todos }}">Ver em Todos</a></p>
+    </div>
     {% else %}
-    <div class="vazio"><p class="vazio-titulo">Nenhum pedido encontrado.</p></div>
+    <div class="vazio">
+      <p class="vazio-titulo">Nenhum pedido encontrado{% if busca %} para "{{ busca }}"{% endif %}{% if exercicio_ano %} em {{ exercicio_ano }}{% endif %}.</p>
+      {% if vazio.link_exercicios %}<p><a href="?{{ vazio.link_exercicios }}">Procurar em todos os exercícios</a></p>{% endif %}
+    </div>
     {% endif %}
   </section>
 </div>

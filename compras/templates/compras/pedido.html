@@ -4,7 +4,7 @@
 {% block voltar %}<a class="link-voltar" href="{% url 'compras:pedidos' %}">{% include "interface/_icone.html" with nome="seta-esquerda" %}Voltar aos pedidos</a>{% endblock %}
 {% block rotulo %}Compras{% endblock %}
 {% block heading %}Pedido <span class="mono">{{ pedido.rotulo }}</span>{% endblock %}
-{% block sub %}Os saldos são os do SCPI na última importação, menos o que já está reservado por recebimentos do Central.{% endblock %}
+{% block sub %}O que foi pedido, o que entrou e o estoque de hoje. Os saldos são os do SCPI na última importação, menos o que já está reservado por recebimentos do Central.{% endblock %}
 
 {% block page %}
 <div class="pilha-larga">
@@ -13,8 +13,10 @@
     <dl class="dados">
       <div><dt>Data</dt><dd>{{ pedido.data|date:"d/m/Y" }}</dd></div>
       <div><dt>Fornecedor</dt><dd><span class="mono">{{ pedido.fornecedor_codigo }}</span> {{ pedido.fornecedor_nome }}</dd></div>
-      <div><dt>Situação</dt><dd>{% include "compras/_estado.html" %}</dd></div>
-      <div><dt>Saldos de</dt><dd>{% if ultima_importacao %}{{ ultima_importacao.inicio|date:"d/m/Y H:i" }}{% else %}—{% endif %}</dd></div>
+      <div><dt>Exercício</dt><dd>{{ pedido.exercicio }}</dd></div>
+      <div><dt>Situação</dt><dd>{% include "compras/_situacao.html" with estado="" tem_trava=False tem_aberto=False %}</dd></div>
+      <div><dt>Disponibilidade</dt><dd>{% include "compras/_estado.html" %}</dd></div>
+      <div><dt>Posição do SCPI de</dt><dd>{% if ultima_importacao %}{{ ultima_importacao.inicio|date:"d/m/Y H:i" }}{% else %}—{% endif %}{% if ausente_em %}<br><span class="texto-secundario texto-pequeno">Ausente do relatório desde {{ ausente_em|date:"d/m/Y" }}</span>{% endif %}</dd></div>
     </dl>
     {% if recusa %}<div class="aviso aviso-atencao" role="status">{% include "interface/_icone.html" with nome="alerta" %}<p>Este pedido não aceita recebimento: {{ recusa }}.</p></div>{% endif %}
     {% if estado == "precisa_conferencia" %}<div class="aviso aviso-atencao" role="status">{% include "interface/_icone.html" with nome="alerta" %}<p>Precisa de conferência: o SCPI reduziu o saldo de algum item depois de o recebimento ser preparado. Confira os recebimentos abaixo antes de lançar.</p></div>{% endif %}
@@ -48,31 +50,41 @@
             <th scope="col">Material</th>
             <th scope="col">Pedido</th>
             <th scope="col">Anulado</th>
-            <th scope="col">Já entrou</th>
+            <th scope="col">Subpedido</th>
+            <th scope="col">Já entrou (SCPI)</th>
+            <th scope="col">Recebido pelo Central</th>
+            <th scope="col">Última entrada</th>
             <th scope="col">Saldo do SCPI</th>
             <th scope="col">Reservado</th>
             <th scope="col">Saldo livre</th>
+            <th scope="col">Estoque atual</th>
             <th scope="col">Situação</th>
           </tr>
         </thead>
         <tbody>
-          {% for l in linhas %}
+          {% for d in itens %}{% with l=d.linha i=d.item %}
           <tr>
             <td class="mono">{{ l.numero }}</td>
-            <td><span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}</td>
-            <td>{{ l.item.quantidade|quantidade }} {{ l.item.unidade }}</td>
-            <td>{{ l.item.anulado|quantidade }}</td>
-            <td>{{ l.item.ja_entrou|quantidade }}</td>
+            <td><span class="mono">{{ i.codigo }}</span>{% if l.material and not l.material.oculto %} {{ l.material.nome }}{% endif %}{% if not d.por_quantidade %}<br><span class="texto-secundario texto-pequeno">Controle por valor</span>{% endif %}</td>
+            <td>{{ i.quantidade|quantidade }} {{ i.unidade }}</td>
+            <td>{{ i.anulado|quantidade }}</td>
+            <td>{{ i.pedida|quantidade }}</td>
+            <td>{{ i.ja_entrou|quantidade }}{% if d.posicao_em %}<br><span class="texto-secundario texto-pequeno">posição de {{ d.posicao_em|date:"d/m/Y" }}</span>{% endif %}</td>
+            <td>{% if d.por_quantidade %}{{ d.resumo.recebido_central|quantidade }}{% else %}—{% endif %}</td>
+            <td class="tabela-data">{% if d.por_quantidade and d.resumo.ultima_entrada %}{{ d.resumo.ultima_entrada|date:"d/m/Y" }}{% else %}—{% endif %}</td>
             <td>{{ l.saldo_scpi|quantidade }}</td>
             <td>{{ l.reservado|quantidade }}</td>
             <td><strong>{{ l.saldo_livre|quantidade }}</strong></td>
-            <td>{% if l.motivo %}Indisponível: {{ l.motivo }}{% elif l.precisa_conferencia %}Precisa de conferência{% else %}Disponível{% endif %}</td>
+            <td>{% if d.estoque.disponivel %}{{ d.estoque.quantidade|quantidade }}{% if d.estoque.unidade %} · {{ d.estoque.unidade }}{% endif %} <span class="texto-secundario texto-pequeno">em {{ d.estoque.em|date:"d/m" }}</span>{% if d.estoque.consultado != i.codigo %}<br><span class="texto-secundario texto-pequeno">pelo <span class="mono">{{ d.estoque.consultado }}</span></span>{% endif %}{% else %}<span class="texto-secundario">Estoque indisponível</span>{% endif %}</td>
+            <td>{% if d.ausente %}Item ausente do relatório{% if d.ausente_em %} desde {{ d.ausente_em|date:"d/m/Y" }}{% endif %}; os números são os da última posição{% if d.posicao_em %}, de {{ d.posicao_em|date:"d/m/Y" }}{% endif %}{% elif l.motivo %}Indisponível: {{ l.motivo }}{% elif l.precisa_conferencia %}Precisa de conferência{% else %}Disponível{% endif %}</td>
           </tr>
-          {% endfor %}
+          {% endwith %}{% endfor %}
         </tbody>
       </table>
     </div>
   </section>
+
+  {% include "compras/_entregas.html" %}
 
   <section class="cartao" aria-labelledby="titulo-recebimentos">
     <h2 class="cartao-titulo" id="titulo-recebimentos">Recebimentos</h2>

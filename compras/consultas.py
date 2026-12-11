@@ -43,6 +43,24 @@ def ultima_importacao_pedidos(exercicio: int | None = None) -> Importacao | None
     return importacoes.order_by("-inicio").first()
 
 
+def posicoes_antes(exercicio: int, sumicos: dict[int, object]) -> dict[int, object]:
+    """A data da última posição de quem sumiu (spec 016, FR-007): para cada importação que marcou
+    um item ausente ({id da importação → início}), o início da última importação de pedidos
+    bem-sucedida do exercício antes dela, que é a dos números preservados. Sem nenhuma, ou se a
+    anterior não registrou o exercício, fica de fora."""
+    importacoes = Importacao.objects.filter(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA, situacao=Importacao.Situacao.SUCESSO
+    ).filter(Q(exercicio=exercicio) | Q(exercicio__isnull=True))
+    posicoes = {}
+    for pk, inicio in sumicos.items():
+        anterior = importacoes.filter(inicio__lt=inicio).order_by("-inicio").first()
+        # A de antes do registro do exercício (sem ele) pode ser de outro ano: sem a
+        # correspondência provada, a data fica de fora.
+        if anterior is not None and anterior.exercicio is not None:
+            posicoes[pk] = anterior.inicio
+    return posicoes
+
+
 def reservado_por_item(
     pedido: PedidoCompra, *, ignorar: int | None = None
 ) -> dict[int, list[Decimal]]:
@@ -531,4 +549,244 @@ def ultima_extracao_entradas():
         ExtracaoEntradas.objects.select_related("importacao")
         .order_by("-importacao__inicio", "-pk")
         .first()
+    )
+
+
+# --- Spec 016: situação, entregas e estoque (PR 1) ----------------------------------------------
+
+ABERTOS = ("PREPARADO", "ERRO", "EM_LANCAMENTO", "VERIFICAR")
+BLOCO_IDS = 1000  # o `IN` de cada consulta, para listas de alguns milhares de pedidos
+
+
+def _em_blocos(ids: list[int]):
+    for inicio in range(0, len(ids), BLOCO_IDS):
+        yield ids[inicio : inicio + BLOCO_IDS]
+
+
+def modo_do_exercicio(exercicio: int) -> str:
+    """O modo de operação do exercício (research R12). Até o PR 4 toda importação de pedidos é a
+    filtrada ("Apenas com saldo a entregar"), então o modo é sempre o filtrado."""
+    from compras.situacao import FILTRADO
+
+    return FILTRADO
+
+
+def fotos_dos_pedidos(pedidos: list[PedidoCompra]) -> dict:
+    """A foto de cada pedido para `compras.situacao` (research R1), em poucas consultas por bloco
+    de ids: itens, a soma lançada pelo Central por item, recebimentos abertos e travas. Os pedidos
+    vêm com o `atualizado_por` (a importação da última posição) já lido ou lido aqui."""
+    from django.db.models import Sum
+
+    from compras import situacao
+
+    if not pedidos:
+        return {}
+    ids = [p.pk for p in pedidos]
+    itens: dict[int, list[ItemPedidoCompra]] = defaultdict(list)
+    recebido: dict[int, Decimal] = {}
+    abertos: set[int] = set()
+    travados: set[int] = set()
+    for bloco in _em_blocos(ids):
+        for item in ItemPedidoCompra.objects.filter(pedido_id__in=bloco).order_by("item"):
+            itens[item.pedido_id].append(item)
+        recebido.update(
+            ItemRecebimento.objects.filter(
+                item__pedido_id__in=bloco, recebimento__status=Recebimento.Status.LANCADO
+            )
+            .values("item_id")
+            .annotate(total=Sum("quantidade"))
+            .values_list("item_id", "total")
+        )
+        abertos.update(
+            Recebimento.objects.filter(pedido_id__in=bloco, status__in=ABERTOS).values_list(
+                "pedido_id", flat=True
+            )
+        )
+        travados.update(
+            TravaPedido.objects.filter(pedido_id__in=bloco, destravada_em__isnull=True).values_list(
+                "pedido_id", flat=True
+            )
+        )
+    inicios = dict(
+        Importacao.objects.filter(pk__in={p.atualizado_por_id for p in pedidos}).values_list(
+            "pk", "inicio"
+        )
+    )
+    atual = timezone.localdate().year
+    modos = {e: modo_do_exercicio(e) for e in {p.exercicio for p in pedidos}}
+    fotos = {}
+    for pedido in pedidos:
+        fotos[pedido.pk] = situacao.FotoPedido(
+            exercicio=pedido.exercicio,
+            exercicio_atual=atual,
+            presente=pedido.ausente_desde_id is None,
+            itens=tuple(
+                situacao.FotoItem(
+                    id=i.pk,
+                    numero=i.item,
+                    codigo=i.codigo,
+                    unidade=i.unidade,
+                    controle=i.controle,
+                    quantidade=i.quantidade,
+                    anulado=i.anulado,
+                    subpedido=i.pedida,
+                    ja_entrou=i.ja_entrou,
+                    saldo_scpi=i.saldo_scpi,
+                    presente=i.ausente_desde_id is None,
+                    recebido_central=recebido.get(i.pk) or Decimal(0),
+                )
+                for i in itens.get(pedido.pk, [])
+            ),
+            tem_recebimento_aberto=pedido.pk in abertos,
+            tem_trava=pedido.pk in travados,
+            modo=modos[pedido.exercicio],
+            posicao_em=inicios.get(pedido.atualizado_por_id),
+        )
+    return fotos
+
+
+def situacoes_dos_pedidos(pedidos: list[PedidoCompra]) -> dict:
+    """{pk → `compras.situacao.Situacao`}, pela mesma regra na lista e na página."""
+    from compras.situacao import situacao
+
+    return {pk: situacao(foto) for pk, foto in fotos_dos_pedidos(pedidos).items()}
+
+
+def ultima_entrega(ids: list[int]) -> dict[int, date]:
+    """A maior data de entrega de cada pedido (FR-006): os recebimentos lançados
+    (`data_recebimento`) e as requisições externas ligadas (`DATAE`), inclusive as ambíguas por
+    item. Uma consulta por fonte e bloco."""
+    from django.db.models import Max
+
+    from compras.models import EntradaForaDoCentral
+
+    ultimas: dict[int, date] = {}
+
+    def juntar(pares):
+        for pedido_id, data in pares:
+            if data is not None and (pedido_id not in ultimas or data > ultimas[pedido_id]):
+                ultimas[pedido_id] = data
+
+    for bloco in _em_blocos(list(ids)):
+        juntar(
+            Recebimento.objects.filter(pedido_id__in=bloco, status=Recebimento.Status.LANCADO)
+            .values("pedido_id")
+            .annotate(ultima=Max("data_recebimento"))
+            .values_list("pedido_id", "ultima")
+        )
+        juntar(
+            EntradaForaDoCentral.objects.filter(pedido_id__in=bloco)
+            .values("pedido_id")
+            .annotate(ultima=Max("requisicao__data_entrada"))
+            .values_list("pedido_id", "ultima")
+        )
+    return ultimas
+
+
+def preselecao_situacao(consulta):
+    """Os candidatos de "Concluídos", "Anulados ou excluídos" e "Outras situações finais" (research
+    R2): ausentes, ou presentes sem item `Q` presente com saldo. A situação de cada um é decidida
+    pela regra pura; um teste confere que este filtro nunca deixa de fora quem ela classificaria
+    num desses filtros."""
+    from django.db.models import Exists
+
+    com_saldo_q = ItemPedidoCompra.objects.filter(
+        pedido=OuterRef("pk"),
+        controle=regras.CONTROLE_QUANTIDADE,
+        ausente_desde__isnull=True,
+        saldo_scpi__gt=0,
+    )
+    return consulta.filter(Q(ausente_desde__isnull=False) | ~Exists(com_saldo_q))
+
+
+@dataclass(frozen=True)
+class Estoque:
+    """O estoque de hoje de um código comprado, pelo de/para (P4, research R7)."""
+
+    consultado: str  # o canônico (ou o próprio código, sem par)
+    quantidade: Decimal | None  # None: "Estoque indisponível"
+    em: object | None  # `Material.estoque_em`
+    unidade: str
+
+    @property
+    def disponivel(self) -> bool:
+        return self.quantidade is not None
+
+
+def estoque_dos_itens(codigos: list[str]) -> dict[str, Estoque]:
+    """{código comprado normalizado → `Estoque`}. Resolve o de/para antes de ler o estoque: o
+    canônico cadastrado, visível e com posição (`estoque_em`) mostra o saldo e a data, mesmo com o
+    original oculto; canônico oculto, fora do cadastro ou sem posição é "Estoque indisponível". Sem
+    par, a mesma regra no próprio código. Zero com posição é 0."""
+    from catalogo.consultas_curva import canonicos
+    from catalogo.depara import CicloDePara, canonico_de
+
+    try:
+        mapa = canonicos()
+    except CicloDePara:
+        mapa = {}
+    consultados = {norm_u(c): canonico_de(c, mapa)[0] for c in codigos}
+    materiais = {
+        norm_u(m.codigo): m for m in Material.objects.filter(codigo__in=set(consultados.values()))
+    }
+    resultado = {}
+    for chave, consultado in consultados.items():
+        material = materiais.get(norm_u(consultado))
+        if material is None or material.oculto or material.estoque_em is None:
+            resultado[chave] = Estoque(consultado, None, None, "")
+        else:
+            resultado[chave] = Estoque(
+                consultado, material.estoque, material.estoque_em, material.unidade
+            )
+    return resultado
+
+
+def entregas_do_pedido(pedido: PedidoCompra, itens: list[ItemPedidoCompra] | None = None):
+    """As entregas do pedido montadas por `compras.entregas.montar` (research R8): os
+    recebimentos lançados com os itens e as requisições externas ligadas com os itens e a unidade
+    lida do SCPI."""
+    from compras import entregas
+    from compras.models import EntradaForaDoCentral
+
+    itens = list(pedido.itens.all()) if itens is None else itens
+    linhas_por_recebimento: dict[int, list] = defaultdict(list)
+    lancados = list(
+        Recebimento.objects.filter(pedido=pedido, status=Recebimento.Status.LANCADO).order_by("pk")
+    )
+    for linha in ItemRecebimento.objects.filter(recebimento__in=lancados):
+        linhas_por_recebimento[linha.recebimento_id].append((linha.item_id, linha.quantidade))
+    recebimentos = [
+        entregas.RecebimentoEntrega(
+            r.pk, r.rotulo, r.data_recebimento, r.nf, tuple(linhas_por_recebimento[r.pk])
+        )
+        for r in lancados
+    ]
+    externas = []
+    for entrada in (
+        EntradaForaDoCentral.objects.filter(pedido=pedido)
+        .select_related("requisicao")
+        .prefetch_related("requisicao__itens")
+    ):
+        requisicao = entrada.requisicao
+        linhas = tuple((i.codigo, i.unidade, i.quantidade) for i in requisicao.itens.all())
+        if not linhas:  # a requisição sem os itens lidos: os da entrada, sem unidade
+            linhas = tuple(
+                (i["codigo"], "", Decimal(str(i["quantidade"]))) for i in entrada.itens or []
+            )
+        externas.append(
+            entregas.ExternaEntrega(
+                requisicao=requisicao.requisicao,
+                ordem=(entrada.ano, entrada.numero),
+                data=requisicao.data_entrada,
+                nf=requisicao.nf,
+                linhas=linhas,
+            )
+        )
+    return entregas.montar(
+        [
+            entregas.ItemEntrega(i.pk, i.item, i.codigo, i.unidade, i.controle, i.ja_entrou)
+            for i in itens
+        ],
+        recebimentos,
+        externas,
     )

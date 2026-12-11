@@ -31,9 +31,9 @@ contratos em [contracts/](contracts/); roteiro de validação em [quickstart.md]
 nenhuma dependência nova
 
 **Storage**: MariaDB 11.4 / MySQL 8. Migrations novas e aditivas, nunca regeneradas:
-- PR 1: `compras/0009` (índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf`);
-- PR 2: `compras/0010` (`PedidoCompra.criado_por` e os quatro registros da linha do tempo);
-- PR 3: `compras/0011` (`EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos`);
+- PR 1: `compras/0009` e `compras/0010` (um índice em cada, em `Recebimento.nf` e `RequisicaoEntradaOficial.nf`);
+- PR 2: `compras/0011` (`PedidoCompra.criado_por` e os quatro registros da linha do tempo);
+- PR 3: `compras/0012` (`EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos`);
 - PR 4: nenhuma prevista (o `EXCLUIDO` já entra nos `choices` do PR 2).
 
 **Testing**: pytest contra MySQL/MariaDB (`config.settings_test`), sem navegador:
@@ -181,9 +181,9 @@ As mesmas da spec 014:
 | # | Branch | Base | Entrega | Requisitos | Migration |
 |---|---|---|---|---|---|
 | 0 | `claude/project-thread-e9ymp2` | `develop` | desenho, spec, decisões, plano, pesquisa, modelo, contratos, quickstart, tarefas | — | — |
-| 1 | `claude/historico-1-lista-e-pedido` | 0 | US1 e US2 no modo filtrado | FR-001–014, 028 (parte) | `compras/0009` |
-| 2 | `claude/historico-2-linha-do-tempo` | 1 | US3 e os registros desde a implantação | FR-015–019, 028 | `compras/0010` |
-| 3 | `claude/historico-3-fora-e-marca` | 2 | US5 (D5, revisita) e a marca de importação completa | FR-021 (marca), 024–027 | `compras/0011` |
+| 1 | `claude/historico-1-lista-e-pedido` | 0 | US1 e US2 no modo filtrado | FR-001–014, 028 (parte) | `compras/0009`, `compras/0010` |
+| 2 | `claude/historico-2-linha-do-tempo` | 1 | US3 e os registros desde a implantação | FR-015–019, 028 | `compras/0011` |
+| 3 | `claude/historico-3-fora-e-marca` | 2 | US5 (D5, revisita) e a marca de importação completa | FR-021 (marca), 024–027 | `compras/0012` |
 | 4 | `claude/historico-4-modo-completo` | 3 | US4 e o 07.13 sem filtro, **só depois do registro de P6** | FR-020–023; SC-003, SC-005 | a definir |
 
 #### PR 1. Lista e pedido (modo filtrado)
@@ -204,7 +204,7 @@ As mesmas da spec 014:
 #### PR 2. Linha do tempo
 
 - **O quê**:
-  - os quatro registros e `PedidoCompra.criado_por` (`compras/0010`), com admin só leitura;
+  - os quatro registros e `PedidoCompra.criado_por` (`compras/0011`), com admin só leitura;
   - a importação grava a posição inicial, as mudanças por campo, as transições e o `criado_por` (R9);
   - `compras/classificacao.py` chamado no fim da importação aceita, na transação dela (R10);
   - `servicos` grava `AlteracaoRecebimento` em editar, cancelar e no `cancelar` de

@@ -71,7 +71,7 @@ que o do fim do exercício e o pedido de 5.000 eventos:
 
 Ferramentas (T052, T053): `scripts/carga_historico.py` gera numa cópia o volume do fim do exercício e o
 pedido de 5.000 eventos sintéticos (nunca dados reais) e `scripts/medir_compras.py` faz o aquecimento, os
-5 clientes e o p50/p95/máximo por operação. Ficam em `scripts/`, fora da suíte; nenhum teste mede tempo.
+5 clientes e o p50/p95/máximo por operação; também reprova se a busca pela NF repetida não achar os pedidos dela (`--nf-minimo`) ou se o filtro Todos, percorrido página a página, não trouxer exatamente `--esperado` pedidos distintos (obrigatório). Ficam em `scripts/`, fora da suíte; nenhum teste mede tempo.
 
 **Duração da importação (PR 2)**: na mesma cópia, rode `uv run python manage.py importar_pedidos_compra --arquivo <csv sintético>`
 antes e depois do PR 2 e registre a diferença no PR (a classificação de todo o exercício roda na
