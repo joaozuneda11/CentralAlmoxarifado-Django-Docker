@@ -1,6 +1,6 @@
 # Histórico dos pedidos de compra: material para o `speckit.specify`
 
-Brainstorming com o usuário em 2026-12-11, antes da spec (que será a 016). Nada aqui foi implementado.
+Brainstorming com o usuário em 2026-12-11, antes da spec (que será a 016). Desenho aprovado pelo usuário em 2026-12-11. Nada aqui foi implementado.
 
 Marcas: **D** = decisão do usuário; **C** = escolha do Claude, que o usuário pode corrigir; **L** =
 lacuna a fechar antes ou durante a spec.
@@ -173,9 +173,9 @@ Desenho:
 - Entregas e linha do tempo usam a `DATAE` e a NF da requisição ligada à `EntradaForaDoCentral`, não
   o `visivel_desde`.
 - A diferença entre o "Já entrou" e o que tem registro aparece como "entrou por fora, sem registro".
-- **L4 (proposta, aguarda o usuário):** não travar `FORA_DO_CENTRAL` o pedido que já está zerado no
-  SCPI e sem recebimento aberto: não há saldo a proteger; a entrada só é registrada. Mexe numa regra
-  de segurança da spec 014.
+- **Não travar `FORA_DO_CENTRAL` o pedido que já está zerado no SCPI e sem recebimento aberto
+  (D5):** não há saldo a proteger; a entrada só é registrada. Muda uma regra da spec 014, só nesse
+  caso.
 
 ## 5. Entrega em PRs empilhados (C)
 
@@ -197,5 +197,4 @@ Desenho:
 
 - **L1:** teste do 07.13 sem o filtro no SCPI real (bloqueia o PR 3).
 - **L2:** tamanho e tempo do relatório sem filtro dentro do `atualizar_catalogo`.
-- **L4:** não travar pedido zerado e sem recebimento aberto por entrada de fora (4.6).
 - **L3:** "% entregue" e "última entrega" na lista: confirmar com o usuário se entram.
