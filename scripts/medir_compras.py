@@ -7,7 +7,10 @@ fim da resposta. Imprime p50, p95 e máximo por operação, os erros e, nas list
 perdeu ou repetiu entre as páginas.
 
     uv run python scripts/medir_compras.py --url http://127.0.0.1:8000 --usuario <matrícula> \\
-        --nf 500000 --pedido <pk>
+        --nf 500000 --pedido <pk> --esperado <pedidos do exercício>
+
+`--esperado` é obrigatório: o total de pedidos do exercício corrente que o filtro Todos deve listar,
+os que já existiam mais os da carga (sem ele não se prova que nada se perdeu entre as páginas).
 
 A senha vem de --senha ou da variável MEDIR_SENHA. Critério de P7: p95 ≤ 2,0 s em cada operação,
 sem erro. As operações da linha do tempo chegam com o PR 2.

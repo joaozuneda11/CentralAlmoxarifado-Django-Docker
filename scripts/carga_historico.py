@@ -200,7 +200,11 @@ def gerar(args) -> None:
             for modelo in (RequisicaoEntradaOficial, EntradaForaDoCentral)
         ]
         primeiro = max(900000, *maiores) + 1
-        for i, pedido in enumerate(pedidos[: min(200, len(pedidos))]):
+        externas = min(200, len(pedidos))
+        if primeiro + externas - 1 > 999999:
+            # O número da requisição tem seis dígitos ("999999/26").
+            raise SystemExit("Sem números livres de requisição neste exercício; use outra cópia.")
+        for i, pedido in enumerate(pedidos[:externas]):
             numero = primeiro + i
             requisicao = RequisicaoEntradaOficial.objects.create(
                 extracao=extracao,
