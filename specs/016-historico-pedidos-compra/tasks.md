@@ -1,0 +1,198 @@
+---
+
+description: "Tarefas da funcionalidade 016: histórico dos pedidos de compra"
+---
+
+# Tasks: Histórico dos pedidos de compra
+
+**Input**: documentos de design em `specs/016-historico-pedidos-compra/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [decisoes.md](decisoes.md) (vence a spec),
+[research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/),
+[quickstart.md](quickstart.md)
+
+**Tests**: **incluídos** (constituição, Princípio V): MariaDB/MySQL, sem navegador, sem SCPI real, sem
+CSV real. Escreva o teste antes da implementação e veja-o falhar.
+
+**Organization**: pelas histórias da spec e pela [pilha de PRs do plano](plan.md#entrega-em-prs-empilhados).
+
+| Fase | PR | Branch |
+|---|---|---|
+| 1. Setup | PR 0 | `claude/project-thread-e9ymp2` |
+| 2. Foundational | PR 1 | `claude/historico-1-lista-e-pedido` |
+| 3. US1 e 4. US2 | PR 1 | idem |
+| 5. US3 | PR 2 | `claude/historico-2-linha-do-tempo` |
+| 6. US5 (esboço) | PR 3 | `claude/historico-3-fora-e-marca` |
+| 7. US4 (esboço, só depois de P6) | PR 4 | `claude/historico-4-modo-completo` |
+| 8. Polish | em cada PR | — |
+
+## Format: `[ID] [P?] [Story] Descrição com caminho de arquivo`
+
+- **[P]**: pode rodar em paralelo (arquivos diferentes, sem dependência de tarefa incompleta).
+- **[Story]**: a história da spec. Setup, Foundational e Polish não têm.
+- **Comandos**: `uv run pytest <arquivo>`; `uv run ruff check . && uv run ruff format --check .`;
+  `uv run python manage.py makemigrations --check --dry-run`. Só o banco de desenvolvimento.
+
+## Regras gerais
+
+- Código Python: Serena antes, quando disponível (`CLAUDE.md`); senão, ferramentas nativas e o aviso.
+- Migrations sempre novas: `compras/0009` (PR 1), `compras/0010` (PR 2), `compras/0011` (PR 3).
+- **SC-006**: o filtro padrão e a decisão de Com saldo não mudam. `regras.disponibilidade`,
+  `consultas.saldos_do_pedido` e `consultas.estado_do_pedido` só são chamados, nunca alterados no
+  comportamento.
+- **Princípio III**: nada muda em `scpi/lancamento_entradas.py`, `scpi/lancador_entradas.py`,
+  `scpi/lancamento.py` nem `conciliacao/`.
+- UI: skills `design-tonal` (com `docs/DESIGN.md`), `ui-ux-pro-max` e `frontend-design`; situação sempre
+  em texto; NF, códigos e números em `.mono`.
+
+---
+
+## Phase 1: Setup (PR 0)
+
+- [x] T001 Desenho em `docs/superpowers/specs/2026-12-11-historico-pedidos-compra-design.md`
+- [x] T002 Spec, decisões P1–P7 e checklist em `specs/016-historico-pedidos-compra/`
+- [x] T003 Plano, pesquisa, modelo, contratos, quickstart e estas tarefas em `specs/016-historico-pedidos-compra/`
+- [ ] T004 Abrir o PR 0 (`claude/project-thread-e9ymp2` → `develop`) com a documentação, para revisão do usuário
+
+---
+
+## Phase 2: Foundational (PR 1, bloqueia US1 e US2)
+
+**Purpose**: a regra pura da situação e as fotos que a lista e o pedido usam.
+
+- [ ] T005 [P] Testes por tabela de `situacao_filtrada` (P2 inteira: ausente, só `Q`, sem aberto, sem subpedido, soma por item igual a `QTD − QTDANU`, entrega positiva; excesso, `T`, misto e falta de dados dão `nao_confirmada`; presente com saldo dá `com_saldo` com os subestados de hoje) em `tests/test_compras_situacao.py`
+- [ ] T006 [P] Testes por tabela de `situacao_completa` (as 8 regras na ordem, misto com sufixo, outro exercício como indicação) em `tests/test_compras_situacao.py`
+- [ ] T007 `FotoItem`, `FotoPedido`, `Situacao`, `situacao_filtrada`, `situacao_completa` e `ROTULOS` em `compras/situacao.py` (puro, sem ORM; data-model "Situação")
+- [ ] T008 `consultas.fotos_dos_pedidos(ids, agora)` com poucas consultas (itens, somas de `ItemRecebimento` de `LANCADO` por `item_id`, abertos, travas, última importação) e `consultas.modo_do_exercicio(exercicio)` (sempre `filtrado` até o PR 4, R12) em `compras/consultas.py`
+- [ ] T009 `consultas.estados_dos_pedidos` passa a usar as fotos sem mudar o resultado; teste que compara, num cenário com todos os subestados, o resultado antes e depois em `tests/test_compras_lista.py`
+- [ ] T010 Índices em `Recebimento.nf` e `RequisicaoEntradaOficial.nf` (`Meta.indexes`) e a migration `compras/0009_indices_nf.py`
+
+**Checkpoint**: `pytest tests/test_compras_situacao.py tests/test_compras_lista.py` verde; `makemigrations --check` limpo.
+
+---
+
+## Phase 3: User Story 1 - Achar e abrir um pedido já concluído (P1, PR 1) 🎯 MVP
+
+**Goal**: a lista com filtros por situação, exercício, busca por NF, contagem do vazio e Última entrega ([contracts/lista.md](contracts/lista.md)).
+
+**Independent Test**: no modo filtrado, um pedido que saiu da última importação, com recebimentos lançados cobrindo cada item, aparece em "Concluídos" com "deduzida pelos recebimentos" e é achado pela NF de um dos seus recebimentos.
+
+### Testes
+
+- [ ] T011 [P] [US1] Filtro padrão igual ao de hoje (SC-006) e US1.2 em `tests/test_compras_lista.py`
+- [ ] T012 [P] [US1] Filtros `concluidos`, `anulados` (vazio com o aviso no modo filtrado), `outras` e `todos`; `aberto` e `travados` em qualquer situação (US1.1, US1.9, US1.11) em `tests/test_compras_lista.py`
+- [ ] T013 [P] [US1] Concordância: a pré-seleção em SQL nunca descarta um pedido que a regra pura põe no filtro (R2), com cenários de cada situação, em `tests/test_compras_lista.py`
+- [ ] T014 [P] [US1] Busca por NF: `001234` e `1234` casam, `12345` não; recebimento cancelado casa; entrada de fora casa, sem NF não; mesma NF em dois fornecedores dá dois pedidos, uma vez cada (US1.3–US1.5) em `tests/test_compras_lista.py`
+- [ ] T015 [P] [US1] Exercício: padrão o corrente, `todos` com o mesmo número em dois anos, valor inválido volta ao corrente; `compras:receber` recusa pedido de exercício anterior (US1.7, US1.8, FR-013) em `tests/test_compras_lista.py`
+- [ ] T016 [P] [US1] Resultado vazio com a contagem e o link com `q`, `exercicio` e `filtro=todos`; sem nenhum em Todos, o link "Procurar em todos os exercícios" (US1.6, FR-004) em `tests/test_compras_lista.py`
+- [ ] T017 [P] [US1] Última entrega: maior data entre `LANCADO` e externas (inclusive ambíguas), "Sem entrega identificada" (US1.10) em `tests/test_compras_lista.py`
+
+### Implementação
+
+- [ ] T018 [US1] `_busca` com a NF (R4, `Exists` em `Recebimento` e em `RequisicaoEntradaOficial` via `EntradaForaDoCentral`) em `compras/views.py`
+- [ ] T019 [US1] Filtros de R3 e o parâmetro `exercicio` (R5) na view `pedidos`: SQL para `""`, `aberto` e `travados`; pré-seleção + `fotos_dos_pedidos` + filtro em Python antes do `Paginator` para os demais, em `compras/views.py` e `compras/consultas.py` (`FILTROS`, `preselecao`)
+- [ ] T020 [US1] Contagem do vazio e o link "Ver em Todos" (R6) em `compras/views.py`
+- [ ] T021 [US1] `consultas.ultima_entrega(ids)` numa consulta por fonte em `compras/consultas.py`
+- [ ] T022 [US1] Template da lista: controle segmentado dos filtros (como o do painel), seletor de exercício, rótulo da busca com "ou NF", colunas Situação (rótulo, origem, selos de indicação) e Última entrega, aviso do vazio, em `compras/templates/compras/pedidos.html` e `compras/templates/compras/_estado.html`
+
+**Checkpoint**: US1 inteira pela lista; passos 1 da [quickstart](quickstart.md#1-modo-filtrado-lista-pr-1).
+
+---
+
+## Phase 4: User Story 2 - Ver o que foi pedido, o que entrou e o estoque de hoje (P1, PR 1)
+
+**Goal**: a página do pedido de [contracts/pedido.md](contracts/pedido.md).
+
+**Independent Test**: um pedido com dois recebimentos lançados, um cancelado e uma entrada de fora mostra três entregas e, por item, o recebido e o estoque atual.
+
+### Testes
+
+- [ ] T023 [P] [US2] Testes puros de `entregas.py`: soma do Central só de `LANCADO`; externa atribuível só com o código num item; ambígua com candidatos e sem mudar a última entrada; diferença por item, só por código quando ambígua e unidades iguais, nenhuma quando diferem; entregas acima do "Já entrou" sinalizadas; ordem com desempate (US2.1–US2.8, US2.11) em `tests/test_compras_entregas.py`
+- [ ] T024 [P] [US2] Estoque pelo de/para: canônico visível com posição (mesmo com original oculto), canônico oculto ou sem posição → indisponível, sem par, zero com posição (US2.9, US2.10) em `tests/test_compras_pedido_historico.py`
+- [ ] T025 [P] [US2] Página: abre em qualquer situação e exercício, item ausente com a última posição, itens `T` com os valores do SCPI, botão de receber só onde a spec 014 oferece (FR-007, FR-013) em `tests/test_compras_pedido_historico.py`
+
+### Implementação
+
+- [ ] T026 [US2] `Entrega`, `ResumoItem`, `DiferencaCodigo` e `montar(itens, recebimentos, externas)` em `compras/entregas.py` (puro, R8)
+- [ ] T027 [US2] `consultas.entregas_do_pedido(pedido)` (recebimentos `LANCADO` com itens; `EntradaForaDoCentral` com a requisição e os itens) e `consultas.estoque_dos_itens(codigos)` com `catalogo.depara.resolver_canonicos` e `Material.estoque_em` (R7) em `compras/consultas.py`
+- [ ] T028 [US2] View `pedido` com as linhas de FR-007 (situação, resumo por item, estoque) em `compras/views.py`
+- [ ] T029 [US2] Tabela de itens nova, quadro Entregas e diferenças em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_entregas.html`
+
+**Checkpoint**: passo 2 da [quickstart](quickstart.md#2-página-do-pedido-pr-1). Medição de P7 das três operações da lista e da abertura do pedido (quickstart, seção 4) registrada no PR 1.
+
+---
+
+## Phase 5: User Story 3 - Linha do tempo do pedido (P2, PR 2)
+
+**Goal**: os registros desde a implantação e a seção Linha do tempo ([contracts/linha-do-tempo.md](contracts/linha-do-tempo.md), [contracts/importacao.md](contracts/importacao.md)).
+
+**Independent Test**: um pedido com recebimento lançado, uma trava destravada e duas importações que mudaram o "Já entrou" mostra esses eventos em ordem.
+
+### Testes
+
+- [ ] T030 [P] [US3] Importação: posição inicial uma vez por item; mudança por campo com antes e depois; mesma importação repetida sem evento; corte de 20% e leitura inválida sem nenhum registro; saída e volta do pedido e do item; `criado_por` (US3.1–US3.3) em `tests/test_compras_registros.py`
+- [ ] T031 [P] [US3] Classificação: `INICIAL` na primeira; `MUDOU` de Com saldo para Conclusão deduzida e de volta (US1.11); nada quando não muda (US3.5) em `tests/test_compras_registros.py`
+- [ ] T032 [P] [US3] `AlteracaoRecebimento` em duas edições e no cancelamento comum e no do `resolver_recebimento`; o reenvio igual não grava duas vezes (US3.4) em `tests/test_compras_registros.py`
+- [ ] T033 [P] [US3] Testes puros de `historico.py`: chave de ordem com evento só com data no topo do dia, empates por `ordem_do_tipo` e `id`, 100 sem botão, 101 com bloco de 1, 5.000 sem perda nem repetição (US3.7, US3.8) em `tests/test_compras_linha_do_tempo.py`
+- [ ] T034 [P] [US3] Rota `compras:pedido_historico`: permissão, cursor assinado, cursor inválido 400, pedido legado com o início da cobertura (US3.6, FR-019) em `tests/test_compras_linha_do_tempo.py`
+
+### Implementação
+
+- [ ] T035 [US3] Modelos `MudancaItemPedido`, `TransicaoPedido`, `ClassificacaoPedido`, `AlteracaoRecebimento` e `PedidoCompra.criado_por` (data-model) e a migration `compras/0010_linha_do_tempo.py`; admin só leitura em `compras/models.py` e `compras/admin.py`
+- [ ] T036 [US3] Gravação das mudanças, transições e `criado_por` na importação, na transação de `scpi.execucao.executar` em `compras/importacao.py`
+- [ ] T037 [US3] `compras/classificacao.py` (`registrar(exercicio, importacao)`, R10) chamado no fim da importação aceita
+- [ ] T038 [US3] `AlteracaoRecebimento` em `editar_recebimento`, `cancelar_recebimento` e `resolver_recebimento` (`cancelar`) em `compras/servicos.py`
+- [ ] T039 [US3] `Evento`, `chave`, `cortar` e cursor em `compras/historico.py` (puro, R11); `consultas.eventos_do_pedido(pedido, antes=None)` com `LIMIT 101` por fonte em `compras/consultas.py`
+- [ ] T040 [US3] Rota `compras:pedido_historico` em `compras/urls.py` e `compras/views.py`; a regra em `contas/acesso.py` (`REGRAS_POR_ROTA`)
+- [ ] T041 [US3] Seção Linha do tempo e o bloco HTMX em `compras/templates/compras/pedido.html` e no novo `compras/templates/compras/_linha_do_tempo.html`
+
+**Checkpoint**: passo 3 da [quickstart](quickstart.md#3-linha-do-tempo-pr-2); medição de P7 das duas operações da linha do tempo registrada no PR 2.
+
+---
+
+## Phase 6: User Story 5 - Entrada de fora num pedido zerado (P3, PR 3) — esboço
+
+Detalhar depois que o PR 2 entrar ([contracts/importacao.md](contracts/importacao.md#pr-3--esboço), R13, R14).
+
+- [ ] T042 [US5] Testes de D5 (presente e zerado sem aberto → sem reserva nem trava; trava aberta intacta; posição aceita mais recente no instante) e da revisita (pendente vira entrada uma vez só) em `tests/test_compras_fora_do_central.py`
+- [ ] T043 [US5] `EntradaForaDoCentral.sem_reserva`, `ImportacaoPedidos` e a migration `compras/0011`
+- [ ] T044 [US5] D5 em `compras/conciliacao.py` (`_entrada_de_fora`) e a reserva ignorando `sem_reserva` em `compras/consultas.py`
+- [ ] T045 [US5] `revisitar_pendentes(exercicio)` chamado depois da importação aceita, sob a trava da conciliação de entradas
+
+---
+
+## Phase 7: User Story 4 - Pedido com os números finais do SCPI (P2, PR 4) — esboço, só depois de P6
+
+Só começa com os dois registros de P6 ([quickstart](quickstart.md#5-aprovação-do-0713-sem-filtro-p6-antes-do-pr-4)). Se P6 falhar, esta fase não acontece.
+
+- [ ] T046 [US4] `baixar_pedidos_compra(com_saldo=False)` em `scpi/relatorios.py` (exercitado só à mão, `--dry-run` não se aplica)
+- [ ] T047 [US4] `completa=True` na extração automática; `TransicaoPedido.EXCLUIDO` pela prova de exclusão; `modo_do_exercicio` passa a `completo`
+- [ ] T048 [US4] Classificação `CONFIRMADA` e `REVISTA` e testes da US4 (12 cenários) e SC-003
+
+---
+
+## Phase 8: Polish (em cada PR)
+
+- [ ] T049 [P] `CLAUDE.md`: o parágrafo de compras ganha a situação calculada, os filtros, a busca por NF e (PR 2) a linha do tempo e os registros só de inserção
+- [ ] T050 [P] Revisão visual com `scripts/capturar_telas.py` da lista e do pedido (fora da suíte)
+- [ ] T051 Portões completos (`pytest`, `ruff`, `makemigrations --check`) e a medição de P7 descrita no PR
+
+---
+
+## Dependencies & Execution Order
+
+- **Setup (Fase 1)** → **Foundational (Fase 2)** → **US1** e **US2** (podem andar em paralelo depois de T007–T009; as duas mexem em `compras/views.py`, então as tarefas de view são em sequência) → PR 1.
+- **US3 (PR 2)** depende do PR 1 (usa `situacao.py` e as fotos na classificação).
+- **US5 (PR 3)** depende do PR 2 (eventos de entrada de fora na linha do tempo).
+- **US4 (PR 4)** depende do PR 3 e do registro de P6.
+
+### Parallel Opportunities
+
+- T005 e T006; T011–T017 (o mesmo arquivo de teste, mas casos independentes: escreva-os em blocos);
+  T023–T025; T030–T034.
+- T026 (puro) em paralelo com T018–T021.
+
+## Implementation Strategy
+
+**MVP**: Fases 1–3 (o pedido concluído volta a aparecer e é achado pela NF). A US2 completa o PR 1. O PR 2
+só começa depois do merge do PR 1 pelo usuário.
