@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [x] No [NEEDS CLARIFICATION] markers remain
+- [ ] No [NEEDS CLARIFICATION] markers remain (7 decisões **[PENDENTE P1–P7]**, de propósito)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -30,6 +30,9 @@
 - [x] No implementation details leak into specification
 
 ## Notes
+
+- Revisada em 2026-12-11 com o parecer de revisão (aprovação parcial, B1–B6). As pendências são
+  decisões de produto do usuário e não foram assumidas; cada uma diz o que bloqueia.
 
 - A tabela de fatos (Contexto) cita arquivos do código como fonte, como na spec 014: é registro de
   onde o fato foi visto, não decisão de implementação.
