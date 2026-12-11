@@ -22,6 +22,7 @@ from compras.models import (
     ExtracaoEntradas,
     PedidoCompra,
     Recebimento,
+    RequisicaoEntradaOficial,
     TentativaEntrada,
     TravaPedido,
 )
@@ -510,6 +511,7 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
     if aberto is not None:
         resposta = ligar_a_mao(aberto.pk, requisicao.requisicao, extracao.importacao.inicio)
         return "LIGADO_A_MAO" if resposta.ok else ""
+    zerado = zerado_sem_aberto(pedido)
     EntradaForaDoCentral.objects.create(
         pedido=pedido,
         requisicao=requisicao,
@@ -520,7 +522,12 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
             {"codigo": i.codigo, "quantidade": format(i.quantidade.normalize(), "f")}
             for i in requisicao.itens.all()
         ],
+        sem_reserva=zerado,
     )
+    if zerado:
+        # D5 (spec 016, P3): o SCPI já mostrava o pedido zerado e nada do Central está aberto. A
+        # entrada só é registrada; uma trava já aberta continua como está.
+        return "FORA_DO_CENTRAL_ZERADO"
     travar_pedido(
         pedido.pk,
         TravaPedido.Motivo.FORA_DO_CENTRAL,
@@ -528,6 +535,66 @@ def _ligar_ou_registrar(extracao, requisicao, pedido, numero: str) -> str:
         extracao=extracao,
     )
     return "FORA_DO_CENTRAL"
+
+
+def zerado_sem_aberto(pedido: PedidoCompra) -> bool:
+    """A condição de D5 (spec 016, P3, FR-024), com o pedido já travado por quem chama: a posição
+    oficial mais recente já aceita do exercício (lida do SCPI, não de um CSV) tem o pedido presente,
+    com todos os itens conhecidos presentes e o saldo do SCPI zerado em cada um, e nenhum
+    recebimento do pedido está aberto. Ausência do relatório, saldo livre zerado por reservas ou
+    conclusão deduzida não bastam."""
+    pedido = PedidoCompra.objects.get(pk=pedido.pk)
+    ultima = consultas.ultima_importacao_pedidos(pedido.exercicio)
+    if ultima is None or ultima.de_arquivo:
+        return False
+    if pedido.ausente_desde_id is not None or pedido.atualizado_por_id != ultima.pk:
+        return False
+    itens = list(pedido.itens.all())
+    if not itens or any(i.ausente_desde_id is not None or i.saldo_scpi != 0 for i in itens):
+        return False
+    return not Recebimento.objects.filter(pedido=pedido, status__in=consultas.ABERTOS).exists()
+
+
+def revisitar_pendentes(importacao) -> dict[str, int]:
+    """Depois de uma importação de pedidos aceita (spec 016, FR-027), as requisições de entrada
+    já extraídas que citam um pedido que esta importação acabou de criar passam pela conciliação
+    das entradas de fora, com a extração de onde vieram, mesmo fora da janela de 9 dias. Sob a trava
+    da conciliação e com o mesmo filtro do marco. Cada requisição vai uma vez, pela extração mais
+    recente que ainda a tem; a `EntradaForaDoCentral` é única por requisição."""
+    criados = {
+        (p.ano, p.numero)
+        for p in PedidoCompra.objects.filter(criado_por=importacao).only("ano", "numero")
+    }
+    contagem: dict[str, int] = {}
+    if not criados:
+        return contagem
+    with trava_conciliacao():
+        marco = consultas.marco()
+        if marco is None:
+            return contagem
+        candidatas = (
+            RequisicaoEntradaOficial.objects.filter(
+                pedido_numero__in={n for _, n in criados},
+                extracao__importacao__situacao=Importacao.Situacao.SUCESSO,
+            )
+            .exclude(extracao__motivo=ExtracaoEntradas.Motivo.ARQUIVO)
+            .select_related("extracao__importacao")
+            .prefetch_related("itens")
+            .order_by("ano", "numero", "-extracao__importacao__inicio")
+        )
+        vistas: set[tuple[int, int]] = set()
+        for requisicao in candidatas:
+            if (requisicao.pedido_ano, requisicao.pedido_numero) not in criados:
+                continue
+            if (requisicao.ano, requisicao.numero) in vistas:
+                continue
+            vistas.add((requisicao.ano, requisicao.numero))
+            if regras_saidas.chave(requisicao.requisicao) <= regras_saidas.chave(marco):
+                continue
+            resultado = _entrada_de_fora(requisicao.extracao, requisicao)
+            if resultado:
+                contagem[resultado] = contagem.get(resultado, 0) + 1
+    return contagem
 
 
 class ConciliacaoIncompleta(Exception):

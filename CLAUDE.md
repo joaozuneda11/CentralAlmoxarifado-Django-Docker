@@ -1048,6 +1048,14 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   `INICIO_HISTORICO_PADRAO`). Cada evento tem `data-evento` (tipo e identidade), que o
   `medir_compras.py` confere no percurso. Componente `linha-tempo` no
   `componentes.css` e no `DESIGN.md`.
+  **PR 3 (D5 e revisita, migration `compras/0012`)**: `compras.conciliacao.zerado_sem_aberto` (com o
+  pedido travado: presente na última importação aceita que não é de CSV, todos os itens presentes com
+  `saldo_scpi` zero e nenhum recebimento aberto) faz a `EntradaForaDoCentral` nascer `sem_reserva`,
+  sem trava nova (a aberta continua); a reserva a ignora. Toda importação grava a
+  `ImportacaoPedidos` (`filtro`, `completa`; até o PR 4, `com_saldo` e falso). Depois da importação
+  aceita, fora da transação, `revisitar_pendentes` (sob a trava da conciliação de entradas, com o
+  filtro do marco) passa pelas entradas de fora as requisições já extraídas dos pedidos que ela criou;
+  a falha vira aviso da importação.
 - `implantacao` (sem modelos nem migrations) guarda o backup, o `robos_em_andamento` e a carga
   do de/para. A migração única das planilhas do Apps Script (`importar_planilhas`, com
   `conversao.py` e `migracao.py`) foi feita e removida; o código fica na tag `v1.0.1`. Do que ela

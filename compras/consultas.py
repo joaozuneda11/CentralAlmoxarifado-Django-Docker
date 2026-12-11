@@ -94,7 +94,8 @@ def _reserva_das_entradas_fora_do_central(pedido, inicio, reservado) -> None:
     no pedido, reservam em cada item."""
     from compras.models import EntradaForaDoCentral
 
-    entradas = list(EntradaForaDoCentral.objects.filter(pedido=pedido))
+    # A registrada por D5 (pedido já zerado no SCPI, spec 016) não reserva nada.
+    entradas = list(EntradaForaDoCentral.objects.filter(pedido=pedido, sem_reserva=False))
     if not entradas:
         return
     por_codigo: dict[str, list[ItemPedidoCompra]] = defaultdict(list)
@@ -1168,6 +1169,7 @@ def eventos_do_pedido(pedido: PedidoCompra, antes: tuple | None = None):
                 "fora",
                 (e.pk,),
                 f"Entrada fora do Central: requisição {req.requisicao}, NF {req.nf or '—'}",
+                "pedido já zerado no SCPI: sem reserva e sem trava" if e.sem_reserva else "",
             )
         )
 
