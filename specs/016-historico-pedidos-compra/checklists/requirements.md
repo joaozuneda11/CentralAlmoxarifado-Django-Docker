@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain (7 decisões **[PENDENTE P1–P7]**, de propósito)
+- [x] No [NEEDS CLARIFICATION] markers remain (P1–P7 decididas em 2026-12-11, `decisoes.md`)
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -38,3 +38,5 @@
   onde o fato foi visto, não decisão de implementação.
 - A User Story 4 depende da conferência do 07.13 sem filtro no SCPI real (F8); a alternativa está nas
   Assumptions.
+- P1–P7 decididas pelo usuário em 2026-12-11 (`decisoes.md`). Falta medir: a aprovação do 07.13 (P6)
+  e o desempenho (P7, SC-007).
