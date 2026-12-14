@@ -229,7 +229,7 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
       <p><strong>Entradas feitas direto no SCPI, sem o Central</strong></p>
       <ul class="lista-recebimentos">
         {% for e in entradas_fora %}
-        <li><span class="mono">{{ e.requisicao.requisicao }}</span> em {{ e.requisicao.data_entrada|date:"d/m/Y" }}: {% for i in e.itens %}<span class="mono">{{ i.codigo }}</span> × {{ i.quantidade|quantidade }}{% if not forloop.last %}; {% endif %}{% endfor %}
+        <li><span class="mono">{{ e.requisicao.requisicao }}</span> em {{ e.requisicao.data_entrada|date:"d/m/Y" }}: {% for i in e.itens %}<span class="mono">{{ i.codigo }}</span> × {{ i.quantidade|quantidade:6 }}{% if not forloop.last %}; {% endif %}{% endfor %}
           {% if not e.sem_reserva %}<p class="texto-secundario texto-pequeno">Reserva o saldo até uma importação de pedidos a refletir.</p>{% endif %}</li>
         {% endfor %}
       </ul>

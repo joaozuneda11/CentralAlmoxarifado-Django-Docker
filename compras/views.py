@@ -292,8 +292,9 @@ def pedido(request, pk):
     abertos = [r for r in todos_recebimentos if r.status in ABERTOS]
     cancelados = [r for r in todos_recebimentos if r.status == Recebimento.Status.CANCELADO]
     ultima_entrega = montagem.entregas[0].data if montagem.entregas else None
+    # Só os materiais: o serviço (`800.`) nunca abre o recebimento, mesmo com cadastro e saldo.
     pode_receber = estado in ("disponivel", "precisa_conferencia") and any(
-        linha.motivo is None and linha.saldo_livre > 0 for linha in linhas
+        d["linha"].motivo is None and d["linha"].saldo_livre > 0 for d in materiais
     )
     recusa = consultas.recusa_do_pedido(estado)
     travas = consultas.travas_abertas(pedido)

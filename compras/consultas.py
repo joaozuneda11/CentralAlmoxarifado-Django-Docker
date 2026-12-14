@@ -370,6 +370,9 @@ def balanco_do_pedido(
         ]
         if barrados:
             nota_livre = ("nenhum item pode ser recebido agora: o motivo está em cada item",)
+        elif not por_quantidade:
+            # Só materiais por valor (`T`): o Central não os recebe, e o topo diz por quê.
+            nota_livre = ("controlados por valor: o Central não os recebe",)
     nota_recebido = (f"última entrega {ultima_entrega:%d/%m}",) if ultima_entrega else ()
     nota_reservado = _nota_dos_abertos(abertos)
 

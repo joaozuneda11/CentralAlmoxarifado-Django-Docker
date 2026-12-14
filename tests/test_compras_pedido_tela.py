@@ -1040,3 +1040,48 @@ def test_o_item_ausente_sem_posicao_conhecida_nao_inventa_a_data(client, logado,
     assert "os números são os da última posição" in linha
     assert "última posição, de" not in linha
     assert "posição de" not in linha
+
+
+# --- Revisão do PR 29 ------------------------------------------------------------------------
+
+
+def test_servico_q_com_cadastro_e_saldo_nao_abre_o_recebimento(client, logado):
+    # O importador cria o `Material` visível de cada código: o serviço tem cadastro e saldo.
+    pedido = importar_pedido([{"item": 1, "codigo": SERVICO_1, "quantidade": "3"}])
+    plano = _plano(_abrir(client, pedido))
+    assert SO_SERVICOS in plano
+    assert "Receber total" not in plano and "Receber parcial" not in plano
+
+
+def test_so_materiais_por_valor_dizem_no_topo_por_que_nao_se_recebe(client, logado):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "300", "controle": "T"},
+            {"item": 2, "codigo": B, "quantidade": "50", "controle": "T"},
+        ]
+    )
+    texto = _abrir(client, pedido)
+    livre = _balanco(texto)["Livre para receber"]
+    assert "controlados por valor: o Central não os recebe" in livre
+    assert "Receber total" not in _plano(texto)
+
+
+def test_a_entrada_de_fora_mostra_a_quantidade_com_todas_as_casas(client, logado, pedido):
+    entrada_fora(pedido, 3500, [(A, "UN", "0.0001")], nf="4321")
+    cartao = _plano(_secao(_abrir(client, pedido), CARTAO_SCPI))
+    assert re.search(rf"{re.escape(A)}\D{{0,6}}0,0001(?!\d)", cartao)
+
+
+@pytest.mark.parametrize(
+    ("valor", "casas", "texto"),
+    [
+        ("0.0001", 6, "0,0001"),
+        (Decimal("6.000000"), 6, "6"),
+        (Decimal("1234.5"), 6, "1.234,5"),
+        ("0.0001", 3, "0"),
+    ],
+)
+def test_o_filtro_quantidade_aceita_mais_casas(valor, casas, texto):
+    from interface.templatetags.interface_extras import quantidade
+
+    assert quantidade(valor, casas) == texto

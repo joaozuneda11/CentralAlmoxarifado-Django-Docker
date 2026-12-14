@@ -101,7 +101,7 @@ _CASAS_QUANTIDADE = Decimal("0.001")  # `decimal_places=3` dos models (saldo, qu
 
 
 @register.filter
-def quantidade(valor):
+def quantidade(valor, casas=3):
     """Formata uma quantidade/saldo/diferença para EXIBIÇÃO em pt-BR: milhar
     "." e decimal ",", só com as casas significativas (até 3, o
     `decimal_places` dos models de saldo e quantidade) — Fase C, decisão do
@@ -124,7 +124,8 @@ def quantidade(valor):
     `as_hidden` nem a dado enviado ao servidor: o formato de exibição não é o
     formato de entrada (`estoque.quantidade.interpretar_quantidade_recebida`).
     Um valor não numérico é devolvido sem alteração, para nunca quebrar a
-    renderização.
+    renderização. `casas` (`quantidade:6`) é para o dado que guarda mais casas, como a quantidade
+    das entradas lidas do SCPI (decimal(18,6)).
     """
     if valor is None or valor == "":
         return ""
@@ -132,7 +133,8 @@ def quantidade(valor):
         numero = valor if isinstance(valor, Decimal) else Decimal(str(valor))
         if not numero.is_finite():
             return valor
-        numero = numero.quantize(_CASAS_QUANTIDADE, rounding=ROUND_HALF_EVEN)
+        passo = _CASAS_QUANTIDADE if casas == 3 else Decimal(1).scaleb(-int(casas))
+        numero = numero.quantize(passo, rounding=ROUND_HALF_EVEN)
     except (InvalidOperation, ValueError, TypeError):
         return valor
     texto = f"{abs(numero):f}"
