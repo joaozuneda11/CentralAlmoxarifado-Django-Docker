@@ -43,10 +43,12 @@ def disponibilidade(item, *, material_visivel: bool | None, exercicio_atual: int
     """Diz se o item pode ser recebido (R4): `None` se pode, senão o motivo em pt-BR.
 
     `material_visivel`: `True` (no cadastro e visível), `False` (no cadastro, mas oculto) ou
-    `None` (o código não está no cadastro). `item` traz `controle`, `quantidade`, `anulado`,
-    `ja_entrou`, `pedida`, `saldo_scpi`, `ausente_desde_id` e o `pedido` (com `exercicio` e
-    `ausente_desde_id`).
+    `None` (o código não está no cadastro). `item` traz `codigo`, `controle`, `quantidade`,
+    `anulado`, `ja_entrou`, `pedida`, `saldo_scpi`, `ausente_desde_id` e o `pedido` (com `exercicio`
+    e `ausente_desde_id`).
     """
+    if item.codigo.startswith(PREFIXO_SERVICO):
+        return "é um serviço: o Central não recebe serviços"
     if item.controle != CONTROLE_QUANTIDADE:
         return "o saldo deste item é controlado por valor, não por quantidade"
     if material_visivel is None:

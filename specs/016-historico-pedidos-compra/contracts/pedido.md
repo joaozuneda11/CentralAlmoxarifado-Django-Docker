@@ -19,13 +19,22 @@ página; o cabeçalho padrão do layout (`pagina-cabecalho`) não aparece, só o
 - **Resposta do estado** (um bloco, título em destaque), na ordem:
   - travado: `aviso-erro`, título "Este pedido não aceita recebimento: {recusa}.", cada trava aberta
     ("{motivo} desde dd/mm/aaaa hh:mm. {detalhe}") e o destravamento (abaixo);
-  - concluído (situação de conclusão): `aviso-ok`, título "Tudo o que foi pedido entrou." com "Última
-    entrega em dd/mm/aaaa." quando houver entrega, e a frase "Este pedido não aceita recebimento:
-    {recusa}." quando houver recusa;
+  - concluído (situação de conclusão): `aviso-ok`, título com o alcance da prova: "Concluído no SCPI:
+    nada a entregar." (na conclusão deduzida, "Conclusão deduzida pelos recebimentos do Central."), com
+    "Última entrega em dd/mm/aaaa." quando houver entrega. Nunca afirma que "tudo o que foi pedido
+    entrou": a classificação só prova o saldo zerado dos itens por quantidade. Abaixo, uma frase por
+    ressalva que se aplicar: (a) algum item com `anulado` > 0, "Parte do pedido foi anulada: N
+    item/itens com quantidade anulada."; (b) ao menos um material (não serviço) com `controle` diferente de `Q`,
+    "Os itens controlados por valor não entram nesta conclusão." (sem material, não há ressalva de
+    valor); (c) conclusão deduzida, "Vale só para as linhas que o Central conhece: o
+    relatório do SCPI pode omitir itens que o Central nunca viu."; e, por fim, a frase "Este pedido não
+    aceita recebimento: {recusa}." quando houver recusa;
   - outra recusa (ausente, outro exercício, sem saldo…): `aviso-atencao`, título "Este pedido não aceita
     recebimento: {recusa}.";
   - só serviços (nenhum material): `aviso-info`, "Só serviços: não há material para receber pelo
-    Central.";
+    Central." e "Os números abaixo são os do SCPI." (com o grupo Central presente, por reserva de serviço
+    de um recebimento antigo: "Os números abaixo são os do SCPI; no Central, só a reserva de um
+    recebimento preparado antes desta regra.");
   - disponível: nenhum bloco (os botões respondem).
   - "Precisa de conferência" continua como aviso à parte, com o texto de hoje.
 - **Destravar** (no bloco do travado): para quem tem `contas.operar_automacoes`, um "Destravar…"
@@ -66,7 +75,14 @@ página; o cabeçalho padrão do layout (`pagina-cabecalho`) não aparece, só o
 Uma linha por material, na ordem e numeração original do SCPI. Os serviços (código `800.`) ficam num
 `details` "Serviços (K) · só no SCPI, não se recebem pelo Central" depois dos materiais, aberto quando
 não há material; cada serviço numa linha `texto-secundario texto-pequeno` com "Serviço · " e as
-colunas Pedido, Já entrou e Saldo. O serviço ausente continua na lista e em K, com a nota "Item ausente do
+colunas Pedido, Já entrou e Saldo. O serviço nunca se recebe pelo Central, nem no formulário nem no
+servidor: `regras.disponibilidade` o recusa com o motivo "é um serviço: o Central não recebe serviços"
+(qualquer controle, cadastro ou saldo), o que vale no formulário do recebimento (parcial e total), em
+`preparar_recebimento` e em `editar_recebimento`. Um recebimento já preparado com serviço continua
+cancelável e o robô o lança como preparado; editá-lo tira o serviço (o formulário não o oferece).
+Um recebimento assim ainda reserva o serviço: o número do Reservado continua só dos materiais, e a nota
+do indicador acrescenta "e N serviço(s) reservado(s)"; no pedido só de serviços, o grupo Central
+aparece, só com o Reservado (N serviços) e o recebimento, enquanto houver reserva em serviço. O serviço ausente continua na lista e em K, com a nota "Item ausente do
 relatório desde dd/mm/aaaa; os números são os da última posição", como o material ausente.
 
 As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados e `th scope="colgroup"`):
@@ -122,7 +138,8 @@ Sem nenhuma: a frase "Nenhuma entrega identificada no Central.", em texto secund
 
 ## Diferenças para o SCPI (FR-012)
 
-No cartão do SCPI, só quando houver:
+No cartão do SCPI, só quando houver. Valem para todos os itens, **serviços incluídos** (o serviço só
+existe no SCPI: a diferença é justamente o que o SCPI tem e o Central não):
 - por item, sem ambiguidade: "Quantidade no SCPI sem entrega identificada no Central: 40 UN (item 2)";
 - com entrada ambígua: só o total do código e da unidade, se as unidades dos itens forem iguais **e** a unidade da entrada externa for conhecida e igual a elas; senão, nenhuma diferença para esse código;
 - entregas acima do "Já entrou": "As entregas identificadas passam do 'Já entrou' da posição de dd/mm

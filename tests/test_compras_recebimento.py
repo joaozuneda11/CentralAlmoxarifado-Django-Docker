@@ -20,6 +20,7 @@ from tests.compras_cenario import (
     item_do_pedido,
     pedido_padrao,
     preparar,
+    recebimento_antigo,
     usuario_recebedor,
 )
 
@@ -474,3 +475,90 @@ def test_tentativa_que_nao_passou_pelo_salvar_nao_conta(pedido, usuario, resulta
     _tentativa(r, resultado)
     assert not servicos.tem_tentativa(r)
     assert servicos.cancelar_recebimento(r.pk, usuario, motivo="NF devolvida").ok
+
+
+# --- O serviço (código 800.) não é recebido pelo Central (revisão do PR 29) ----------------------
+
+SERVICO = "800.004.002"
+MOTIVO_SERVICO = "é um serviço: o Central não recebe serviços"
+
+
+def _com_servico():
+    """Um material (item 1) e um serviço com controle Q, cadastro visível e saldo (item 2)."""
+    return importar_pedido(
+        [
+            {"item": 1, "codigo": "006.011.020", "quantidade": "100"},
+            {"item": 2, "codigo": SERVICO, "quantidade": "5"},
+        ]
+    )
+
+
+def test_preparar_recusa_o_servico_e_nao_grava_nada(usuario):
+    pedido = _com_servico()
+    resposta = servicos.preparar_recebimento(
+        pedido.pk,
+        usuario,
+        envio=uuid.uuid4(),
+        nf="701",
+        data_recebimento=timezone.localdate(),
+        itens=_itens(pedido, n1="10", n2="1"),
+    )
+    assert not resposta.ok and resposta.motivo == "erros"
+    assert any(MOTIVO_SERVICO in e.mensagem for e in resposta.erros)
+    assert not Recebimento.objects.exists() and not ItemRecebimento.objects.exists()
+
+
+def test_o_material_do_pedido_com_servico_continua_recebivel(usuario):
+    pedido = _com_servico()
+    recebimento = preparar(pedido, usuario, {1: "10"}, nf="702")
+    assert list(recebimento.itens.values_list("item__item", flat=True)) == [1]
+
+
+def test_as_linhas_do_servico_trazem_o_motivo_e_ficam_fora_do_total(usuario):
+    pedido = _com_servico()
+    linhas = {linha.numero: linha for linha in consultas.saldos_do_pedido(pedido)}
+    assert linhas[2].motivo == MOTIVO_SERVICO and linhas[1].motivo is None
+    assert list(regras.sugestao_total(linhas.values())) == [linhas[1].item_id]
+
+
+def test_editar_recusa_o_servico_mas_aceita_tirar_o_servico(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
+    recusada = _editar(antigo, usuario)
+    assert not recusada.ok and any(MOTIVO_SERVICO in e.mensagem for e in recusada.erros)
+    ok = _editar(antigo, usuario, itens=_itens(pedido, n1="10"))
+    assert ok.ok
+    assert list(antigo.itens.values_list("item__item", flat=True)) == [1]
+
+
+def test_recebimento_antigo_com_servico_ainda_pode_ser_cancelado(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="704")
+    resposta = servicos.cancelar_recebimento(antigo.pk, usuario, motivo="tinha serviço")
+    assert resposta.ok
+    antigo.refresh_from_db()
+    assert antigo.status == Recebimento.Status.CANCELADO and antigo.chave_nf is None
+
+
+def test_o_robo_continua_lancando_o_recebimento_antigo_com_servico(usuario):
+    from compras import robo
+
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="705")
+    assert robo.motivo_de_bloqueio(antigo) == ""
+    assert [i.codigo for i in robo.para_lancar(antigo).itens] == ["006.011.020", SERVICO]
+
+
+@pytest.mark.parametrize("modo", ["parcial", "total"])
+def test_o_formulario_nao_oferece_o_servico_e_oferece_o_material(client, usuario, modo):
+    from django.urls import reverse
+
+    pedido = _com_servico()
+    client.force_login(usuario)
+    resposta = client.get(reverse("compras:receber", args=[pedido.pk]), {"modo": modo})
+    assert resposta.status_code == 200
+    texto = resposta.text
+    material, servico = (i.pk for i in pedido.itens.order_by("item"))
+    assert f'id="marcar-{material}"' in texto and f'id="qtd-{material}"' in texto
+    assert f'id="marcar-{servico}"' not in texto and f'id="qtd-{servico}"' not in texto
+    assert "Indisponível: é um serviço: o Central não recebe serviços." in texto

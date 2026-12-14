@@ -21,6 +21,7 @@ from tests.compras_cenario import (
     lancar,
     pedido_padrao,
     preparar,
+    recebimento_antigo,
     tirar_da_importacao,
     usuario_recebedor,
 )
@@ -140,6 +141,59 @@ def test_lista_exclui_apenas_pedidos_exclusivamente_de_servicos(client, logado):
         assert _link(misto) in _listar(client, filtro="todos", exercicio="todos", q=termo)
     assert "Ver em Todos" not in _listar(client, filtro="concluidos", q="601")
     assert "Ver em Todos" in _listar(client, filtro="concluidos", q="602")
+
+
+def _so_servico(numero):
+    return importar_pedido(
+        [{"item": 1, "codigo": "800.004.002", "quantidade": "3"}], numped=numped(numero)
+    )
+
+
+def test_so_servicos_sem_pendencia_fica_fora_de_todos_e_dos_outros_filtros(client, logado):
+    pedido = _so_servico(603)
+    for filtro in ("", "aberto", "travados", "todos"):
+        assert _link(pedido) not in _listar(client, filtro=filtro)
+
+
+def test_so_servicos_com_trava_aberta_aparece_em_travados_e_em_todos(client, logado):
+    pedido = _so_servico(603)
+    servicos.travar_pedido(pedido.pk, TravaPedido.Motivo.TELA, "teste")
+    for filtro in ("travados", "todos"):
+        assert _link(pedido) in _listar(client, filtro=filtro)
+    assert _link(pedido) not in _listar(client, filtro="aberto")
+
+
+def test_so_servicos_com_trava_aberta_e_servico_q_com_saldo_aparece_em_com_saldo(client, logado):
+    # A conta de "Com saldo" é a da coluna Situação (`_tem_saldo_q`) e não tira o serviço.
+    pedido = _so_servico(603)
+    assert _link(pedido) not in _listar(client)
+    servicos.travar_pedido(pedido.pk, TravaPedido.Motivo.TELA, "teste")
+    assert _link(pedido) in _listar(client)
+
+
+def test_so_servicos_com_trava_destravada_volta_a_ficar_fora(client, logado):
+    pedido = _so_servico(603)
+    servicos.travar_pedido(pedido.pk, TravaPedido.Motivo.TELA, "teste")
+    TravaPedido.objects.filter(pedido=pedido).update(
+        destravada_em=timezone.now(), destravada_por=logado
+    )
+    assert _link(pedido) not in _listar(client, filtro="todos")
+    assert _link(pedido) not in _listar(client, filtro="travados")
+
+
+def test_so_servicos_com_recebimento_aberto_aparece_em_aberto_com_saldo_e_todos(client, logado):
+    pedido = _so_servico(603)
+    recebimento_antigo(pedido, logado, {1: "1"})
+    for filtro in ("aberto", "", "todos"):
+        assert _link(pedido) in _listar(client, filtro=filtro)
+    # O mesmo pelo exercício e pela busca do código do serviço.
+    assert _link(pedido) in _listar(client, filtro="todos", exercicio="todos", q="800.004.002")
+
+
+def test_so_servicos_com_recebimento_cancelado_nao_conta_como_pendencia(client, logado):
+    pedido = _so_servico(603)
+    recebimento_antigo(pedido, logado, {1: "1"}, status="CANCELADO")
+    assert _link(pedido) not in _listar(client, filtro="todos")
 
 
 def test_servico_em_segundo_plano_no_detalhe_e_no_recebimento(client, logado):

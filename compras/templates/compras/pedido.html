@@ -72,7 +72,8 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
     <section class="aviso aviso-ok pedido-resposta" aria-labelledby="titulo-resposta">
       {% include "interface/_icone.html" with nome="check" %}
       <div class="pilha">
-        <h2 class="pedido-resposta-titulo" id="titulo-resposta">Tudo o que foi pedido entrou.{% if ultima_entrega %} Última entrega em {{ ultima_entrega|date:"d/m/Y" }}.{% endif %}</h2>
+        <h2 class="pedido-resposta-titulo" id="titulo-resposta">{% if situacao.deduzida %}Conclusão deduzida pelos recebimentos do Central.{% else %}Concluído no SCPI: nada a entregar.{% endif %}{% if ultima_entrega %} Última entrega em {{ ultima_entrega|date:"d/m/Y" }}.{% endif %}</h2>
+        {% for ressalva in ressalvas_conclusao %}<p>{{ ressalva }}</p>{% endfor %}
         {% if recusa %}<p>Este pedido não aceita recebimento: {{ recusa }}.</p>{% endif %}
       </div>
     </section>
@@ -86,7 +87,7 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
       {% include "interface/_icone.html" with nome="info" %}
       <div class="pilha">
         <h2 class="pedido-resposta-titulo" id="titulo-resposta">Só serviços: não há material para receber pelo Central.</h2>
-        <p>Os números abaixo são os do SCPI.</p>
+        <p>{% if balanco.central %}Os números abaixo são os do SCPI; no Central, só a reserva de um recebimento preparado antes desta regra.{% else %}Os números abaixo são os do SCPI.{% endif %}</p>
       </div>
     </section>
     {% endif %}

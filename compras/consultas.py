@@ -325,6 +325,14 @@ def balanco_do_pedido(
     Pedido e Já entrou, mas não em Saldo a entregar nem em Livre para receber."""
     materiais = [d for d in itens if not d["linha"].eh_servico]
     servicos = [d for d in itens if d["linha"].eh_servico]
+    # O serviço não entra nos números do Central, mas um recebimento preparado antes de a regra
+    # existir pode reservá-lo: a nota do Reservado não deixa isso escondido.
+    reservados = sum(1 for d in servicos if d["linha"].reservado > 0)
+    nota_servicos_reservados = (
+        (f"e {reservados} {_plural(reservados, 'serviço reservado', 'serviços reservados')}",)
+        if reservados
+        else ()
+    )
 
     def tem_saldo(d: dict) -> bool:
         return not d.get("fora") and d["linha"].saldo_scpi > 0
@@ -350,7 +358,16 @@ def balanco_do_pedido(
                     ),
                 ),
             ],
-            central=None,
+            central=[
+                Indicador(
+                    "Reservado",
+                    reservados,
+                    _plural(reservados, "serviço", "serviços"),
+                    _nota_dos_abertos(abertos),
+                )
+            ]
+            if reservados
+            else None,
         )
 
     nota_servicos = ()
@@ -374,7 +391,7 @@ def balanco_do_pedido(
             # Só materiais por valor (`T`): o Central não os recebe, e o topo diz por quê.
             nota_livre = ("controlados por valor: o Central não os recebe",)
     nota_recebido = (f"última entrega {ultima_entrega:%d/%m}",) if ultima_entrega else ()
-    nota_reservado = _nota_dos_abertos(abertos)
+    nota_reservado = _nota_dos_abertos(abertos) + nota_servicos_reservados
 
     if quantidade_unica:
         d = materiais[0]

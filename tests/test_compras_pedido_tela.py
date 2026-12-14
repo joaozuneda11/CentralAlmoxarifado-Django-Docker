@@ -21,6 +21,7 @@ from django.utils import timezone
 
 from catalogo.models import Importacao, Material
 from compras import consultas, servicos
+from compras import situacao as situacao_pedido
 from compras.models import (
     EntradaForaDoCentral,
     ItemPedidoCompra,
@@ -38,6 +39,7 @@ from tests.compras_cenario import (
     lancar,
     pedido_padrao,
     preparar,
+    recebimento_antigo,
     tirar_da_importacao,
     usuario_recebedor,
 )
@@ -359,7 +361,8 @@ def test_concluido_responde_com_a_conclusao_a_ultima_entrega_e_a_recusa(client, 
     desde = _local(pedido.ausente_desde.inicio, "%d/%m/%Y")
     assert "Conclusão deduzida" in plano
     assert "aviso-ok" in texto and not any(b in texto for b in BLOCOS if b != "aviso-ok")
-    assert "Tudo o que foi pedido entrou." in plano
+    assert "Conclusão deduzida pelos recebimentos do Central." in plano
+    assert "Tudo o que foi pedido entrou" not in plano
     assert f"Última entrega em {recebimento.data_recebimento:%d/%m/%Y}." in plano
     # A recusa vem dentro do mesmo bloco, uma vez só.
     assert plano.count("Este pedido não aceita recebimento:") == 1 and RECUSA_AUSENTE in plano
@@ -944,7 +947,7 @@ def test_o_balanco_do_pedido_concluido_ausente_usa_a_ultima_posicao_e_nao_tem_li
     assert ultima.inicio < pedido.ausente_desde.inicio
     assert f"No SCPI · última posição de {_local(ultima.inicio, '%d/%m %H:%M')}" in plano
     assert "No SCPI · posição de" not in plano
-    assert "Tudo o que foi pedido entrou." in plano
+    assert "Conclusão deduzida pelos recebimentos do Central." in plano
     livre = _balanco(texto, marca="No SCPI · última posição de")["Livre para receber"]
     assert livre.startswith("—") and not _comeca_com(livre, "10")
     # Os números do item são os da última posição do pedido, que o grupo No SCPI já diz.
@@ -1085,3 +1088,176 @@ def test_o_filtro_quantidade_aceita_mais_casas(valor, casas, texto):
     from interface.templatetags.interface_extras import quantidade
 
     assert quantidade(valor, casas) == texto
+
+
+# --- Revisão do PR 29, segunda rodada ------------------------------------------------------------
+
+CONCLUIDO_SCPI = "Concluído no SCPI: nada a entregar."
+DEDUZIDA = "Conclusão deduzida pelos recebimentos do Central."
+RESSALVA_VALOR = "Os itens controlados por valor não entram nesta conclusão."
+RESSALVA_DEDUZIDA = "Vale só para as linhas que o Central conhece"
+RESSALVA_ANULADO = "Parte do pedido foi anulada:"
+
+
+@pytest.fixture
+def modo_completo(monkeypatch):
+    """O modo completo (P1): só nele o pedido presente e zerado é "Concluído" pelo SCPI."""
+    monkeypatch.setattr(consultas, "modo_do_exercicio", lambda exercicio: situacao_pedido.COMPLETO)
+
+
+def _tudo_entrou(*itens):
+    """Itens por quantidade que entraram inteiros (saldo zero no SCPI)."""
+    return importar_pedido(
+        [
+            {"item": n, "codigo": codigo, "quantidade": "10", "ja_entrou": "10", **extra}
+            for n, (codigo, extra) in enumerate(itens, start=1)
+        ]
+    )
+
+
+def test_o_concluido_diz_so_o_que_o_scpi_prova_e_nunca_que_tudo_entrou(
+    client, logado, modo_completo
+):
+    pedido = _tudo_entrou((A, {}), (B, {}))
+    texto = _abrir(client, pedido)
+    plano = _plano(texto)
+    assert "aviso-ok" in texto
+    assert CONCLUIDO_SCPI in plano
+    assert "Tudo o que foi pedido entrou" not in plano
+    assert DEDUZIDA not in plano
+    for ressalva in (RESSALVA_ANULADO, RESSALVA_VALOR, RESSALVA_DEDUZIDA):
+        assert ressalva not in plano
+
+
+def test_o_concluido_com_quantidade_anulada_diz_quantos_itens_foram_anulados(
+    client, logado, modo_completo
+):
+    um = _tudo_entrou((A, {}), (B, {"anulado": "2", "ja_entrou": "8"}))
+    assert f"{RESSALVA_ANULADO} 1 item com quantidade anulada." in _plano(_abrir(client, um))
+    dois = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "10", "anulado": "2", "ja_entrou": "8"},
+            {"item": 2, "codigo": B, "quantidade": "10", "anulado": "10"},
+        ],
+        numped=f"00515/{ANO % 100:02d}",
+    )
+    plano = _plano(_abrir(client, dois))
+    assert f"{RESSALVA_ANULADO} 2 itens com quantidade anulada." in plano
+    assert CONCLUIDO_SCPI in plano
+
+
+def test_o_concluido_com_item_por_valor_diz_que_ele_nao_entra_na_conclusao(
+    client, logado, modo_completo
+):
+    pedido = _tudo_entrou((A, {}), (B, {"controle": "T"}))
+    plano = _plano(_abrir(client, pedido))
+    assert CONCLUIDO_SCPI in plano and RESSALVA_VALOR in plano
+    assert plano.count(RESSALVA_VALOR) == 1
+
+
+def test_a_conclusao_deduzida_tem_o_titulo_e_a_ressalva_das_linhas_conhecidas(client, logado):
+    pedido, recebimento = _concluido(logado)
+    plano = _plano(_abrir(client, pedido))
+    assert DEDUZIDA in plano and CONCLUIDO_SCPI not in plano
+    assert RESSALVA_DEDUZIDA in plano
+    assert f"Última entrega em {recebimento.data_recebimento:%d/%m/%Y}." in plano
+    assert RESSALVA_VALOR not in plano and RESSALVA_ANULADO not in plano
+
+
+def test_a_divergencia_de_um_servico_aparece_no_cartao_do_scpi(client, logado):
+    pedido = _so_servicos()
+    plano = _plano(_secao(_abrir(client, pedido), CARTAO_SCPI))
+    # O serviço 1 entrou 1 no SCPI e nada foi identificado no Central.
+    assert "Quantidade no SCPI sem entrega identificada no Central: 1 UN (item 1)" in plano
+    # O serviço por valor não tem diferença por quantidade.
+    assert "item 2" not in plano
+
+
+def test_a_entrega_de_um_servico_acima_do_ja_entrou_e_um_aviso_no_cartao_do_scpi(client, logado):
+    pedido = _misto()
+    entrada_fora(pedido, 3500, [(SERVICO_1, "UN", "3")], nf="77")
+    plano = _plano(_secao(_abrir(client, pedido), CARTAO_SCPI))
+    assert 'passam do "Já entrou" da posição' in plano
+    assert "item 4: mais 2 UN" in plano
+
+
+def test_a_diferenca_por_codigo_de_um_servico_aparece_no_cartao_do_scpi(client, logado):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": SERVICO_1, "quantidade": "1", "ja_entrou": "1"},
+            {"item": 2, "codigo": SERVICO_1, "quantidade": "1", "ja_entrou": "1"},
+        ]
+    )
+    entrada_fora(pedido, 3500, [(SERVICO_1, "UN", "1")], nf="77")
+    plano = _plano(_secao(_abrir(client, pedido), CARTAO_SCPI))
+    assert (
+        f"No total do código {SERVICO_1} (itens 1 e 2): 1 UN no SCPI sem entrega identificada."
+        in plano
+    )
+
+
+def test_o_reservado_dos_materiais_nao_esconde_o_servico_reservado_por_recebimento_antigo(
+    client, logado
+):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "100", "ja_entrou": "30"},
+            {"item": 2, "codigo": SERVICO_1, "quantidade": "5"},
+        ]
+    )
+    recebimento_antigo(pedido, logado, {2: "1"})  # só o serviço, preparado antes da regra
+    reservado = _balanco(_abrir(client, pedido))["Reservado"]
+    assert _comeca_com(reservado, "0")  # o serviço não soma no número dos materiais
+    assert "RC-" in reservado and "e 1 serviço reservado" in reservado
+
+
+def test_dois_servicos_reservados_pedem_o_plural_e_o_material_reservado_segue_a_parte(
+    client, logado
+):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "100"},
+            {"item": 2, "codigo": B, "quantidade": "20"},
+            {"item": 3, "codigo": SERVICO_1, "quantidade": "5"},
+            {"item": 4, "codigo": SERVICO_2, "quantidade": "5"},
+        ]
+    )
+    preparar(pedido, logado, {1: "10"}, nf="801")
+    recebimento_antigo(pedido, logado, {3: "1", 4: "1"}, nf="802")
+    reservado = _balanco(_abrir(client, pedido))["Reservado"]
+    assert reservado.startswith("1 de 2 itens") and "e 2 serviços reservados" in reservado
+
+
+def test_o_pedido_so_de_servicos_com_servico_reservado_mostra_o_reservado_no_central(
+    client, logado
+):
+    pedido = importar_pedido([{"item": 1, "codigo": SERVICO_1, "quantidade": "5"}])
+    plano = _plano(_abrir(client, pedido))
+    assert "No Central" not in plano  # sem reserva, o grupo continua ausente
+    recebimento_antigo(pedido, logado, {1: "1"})
+    texto = _abrir(client, pedido)
+    reservado = _balanco(texto, ("Reservado",), marca="No Central")["Reservado"]
+    assert _comeca_com(reservado, "1") and "serviço" in reservado and "RC-" in reservado
+
+
+def test_o_pedido_so_de_servicos_diz_que_o_central_so_tem_a_reserva_quando_ha_o_grupo(
+    client, logado
+):
+    pedido = importar_pedido([{"item": 1, "codigo": SERVICO_1, "quantidade": "5"}])
+    plano = _plano(_abrir(client, pedido))
+    assert "Os números abaixo são os do SCPI." in plano and "no Central, só a reserva" not in plano
+    recebimento_antigo(pedido, logado, {1: "1"})
+    plano = _plano(_abrir(client, pedido))
+    assert "Os números abaixo são os do SCPI; no Central, só a reserva de um recebimento" in plano
+    assert "Os números abaixo são os do SCPI." not in plano
+
+
+def test_o_concluido_so_de_servicos_nao_tem_a_ressalva_de_itens_por_valor(
+    client, logado, modo_completo
+):
+    pedido = importar_pedido(
+        [{"item": 1, "codigo": SERVICO_1, "quantidade": "1", "ja_entrou": "1"}]
+    )
+    plano = _plano(_abrir(client, pedido))
+    assert CONCLUIDO_SCPI in plano  # a conclusão vem antes do aviso de só serviços
+    assert RESSALVA_VALOR not in plano and RESSALVA_ANULADO not in plano

@@ -10,8 +10,9 @@ perdeu ou repetiu entre as páginas.
         --nf 500000 --pedido <pk> --esperado <pedidos do exercício>
 
 `--esperado` é obrigatório: o total de pedidos do exercício corrente que o filtro Todos deve listar,
-os que já existiam mais os da carga, menos os só de serviços (todo item `800.`), que a lista exclui
-(`contracts/lista.md`); sem ele não se prova que nada se perdeu entre as páginas.
+os que já existiam mais os da carga, menos os só de serviços (todo item `800.`) sem trava aberta nem
+recebimento aberto, que a lista exclui (`contracts/lista.md`); sem ele não se prova que nada se
+perdeu entre as páginas.
 
 A senha vem de --senha ou da variável MEDIR_SENHA. Critério de P7: p95 ≤ 2,0 s em cada operação,
 sem erro. Com `--pedido` (o da carga, com 5.000 eventos), mede também a primeira abertura da linha
@@ -228,7 +229,7 @@ def main() -> int:
         "--esperado",
         type=int,
         required=True,
-        help="quantos pedidos o filtro Todos deve listar, sem os só de serviços",
+        help="quantos pedidos o filtro Todos deve listar, sem os só de serviços sem pendência",
     )
     args = parser.parse_args()
     if args.pedido is not None and args.eventos is None:

@@ -33,6 +33,7 @@ def _item(**campos):
         exercicio=campos.pop("exercicio", 2026), ausente_desde_id=campos.pop("pedido_ausente", None)
     )
     padrao = dict(
+        codigo="006.011.020",
         controle="Q",
         quantidade=Decimal("100"),
         anulado=Decimal("0"),
@@ -52,6 +53,14 @@ def _disp(item, *, visivel=True, exercicio=2026):
 
 def test_item_disponivel_nao_tem_motivo():
     assert _disp(_item()) is None
+
+
+def test_servico_nao_e_recebido_pelo_central_mesmo_com_controle_q_cadastro_e_saldo():
+    motivo = _disp(_item(codigo="800.004.002", controle="Q", saldo_scpi=Decimal("10")))
+    assert motivo == "é um serviço: o Central não recebe serviços"
+    # O serviço por valor também: a regra do serviço vem antes da do controle.
+    assert "serviço" in _disp(_item(codigo="800.009.185", controle="T"))
+    assert _disp(_item(codigo="006.011.020")) is None
 
 
 def test_saldo_controlado_por_valor_nao_e_disponivel():

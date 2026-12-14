@@ -583,7 +583,8 @@ funcional e o Log.
 ### Measurable Outcomes
 
 Na lista, SC-001 e SC-002 excluem apenas pedidos compostos exclusivamente por serviços do grupo
-800 do SCPI. Pedidos mistos permanecem visíveis, com os serviços em texto secundário no detalhe
+800 do SCPI e sem pendência (trava aberta ou recebimento aberto: com pendência, o pedido continua
+na lista). Pedidos mistos permanecem visíveis, com os serviços em texto secundário no detalhe
 e no recebimento. A importação e o histórico continuam incluindo todos os pedidos.
 
 - **SC-001**: Com "Todos" e o exercício selecionado, 100% dos pedidos aparecem na lista. No modo completo,

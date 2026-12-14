@@ -89,11 +89,13 @@ def _exercicio(valor: str | None, atual: int) -> int | None:
 def _consulta_base(exercicio: int | None, busca: str):
     abertos = Recebimento.objects.filter(pedido=OuterRef("pk"), status__in=ABERTOS)
     travas = TravaPedido.objects.filter(pedido=OuterRef("pk"), destravada_em__isnull=True)
-    # Os mistos continuam na lista, mesmo quando a busca encontra apenas o serviço.
+    # O pedido só de serviços fica de fora da lista, salvo com pendência: uma trava aberta ou um
+    # recebimento aberto (preparado antes de a regra existir) precisa continuar achável. Os mistos
+    # continuam na lista, mesmo quando a busca encontra apenas o serviço.
     itens = ItemPedidoCompra.objects.filter(pedido=OuterRef("pk"))
     materiais = itens.exclude(codigo__startswith=regras.PREFIXO_SERVICO)
     consulta = PedidoCompra.objects.select_related("atualizado_por").filter(
-        Exists(materiais) | ~Exists(itens)
+        Exists(materiais) | ~Exists(itens) | Exists(abertos) | Exists(travas)
     )
     if exercicio is not None:
         consulta = consulta.filter(exercicio=exercicio)
@@ -102,9 +104,11 @@ def _consulta_base(exercicio: int | None, busca: str):
 
 
 def _com_saldo(consulta):
-    """O filtro padrão, como antes da spec 016 (SC-006): item disponível, como a
-    `regras.disponibilidade` (as 3 casas ficam para o detalhe): controle por quantidade, saldo > 0,
-    presente e com o código no cadastro, visível; ou um recebimento aberto."""
+    """O filtro padrão, como antes da spec 016 (SC-006): item com controle por quantidade,
+    saldo > 0, presente e com o código no cadastro, visível; ou um recebimento aberto. A conta não
+    tira o serviço (`800.`): é a do `situacao._tem_saldo_q`, a da coluna Situação, e não a da
+    `regras.disponibilidade`, que recusa o serviço no recebimento. Assim o pedido só de serviços que
+    a lista deixa passar por uma pendência também entra aqui quando tem serviço `Q` com saldo."""
     com_saldo = ItemPedidoCompra.objects.filter(
         pedido=OuterRef("pk"),
         controle="Q",
@@ -227,6 +231,27 @@ def pedido_historico(request, pk):
     )
 
 
+def _ressalvas_da_conclusao(linhas, situacao) -> list[str]:
+    """O que a conclusão do topo não prova, uma frase por ressalva que se aplica: a conclusão vale
+    pelo "nada a entregar" do SCPI nos itens por quantidade, não por tudo o que foi pedido."""
+    ressalvas = []
+    anulados = sum(1 for linha in linhas if linha.item.anulado > 0)
+    if anulados:
+        rotulo = "item" if anulados == 1 else "itens"
+        ressalvas.append(
+            f"Parte do pedido foi anulada: {anulados} {rotulo} com quantidade anulada."
+        )
+    materiais = [linha.item for linha in linhas if not linha.eh_servico]
+    if any(i.controle != regras.CONTROLE_QUANTIDADE for i in materiais):
+        ressalvas.append("Os itens controlados por valor não entram nesta conclusão.")
+    if situacao.deduzida:
+        ressalvas.append(
+            "Vale só para as linhas que o Central conhece: o relatório do SCPI pode omitir "
+            "itens que o Central nunca viu."
+        )
+    return ressalvas
+
+
 @login_required
 @never_cache
 def pedido(request, pk):
@@ -309,13 +334,10 @@ def pedido(request, pk):
         resposta = "servicos"
     else:
         resposta = None
-    # As diferenças para o SCPI são dos materiais: o serviço nunca entra pelo Central.
-    diferencas_item = [d for d in materiais if d["resumo"].diferenca_scpi]
-    diferencas_codigo = [
-        c
-        for c in montagem.diferencas_codigo
-        if c.diferenca and not c.codigo.startswith(regras.PREFIXO_SERVICO)
-    ]
+    # As diferenças para o SCPI são as de todos os itens, serviços incluídos: o cartão mostra o
+    # que o SCPI tem e o Central não, e o serviço só existe no SCPI.
+    diferencas_item = [d for d in itens if d["resumo"].diferenca_scpi]
+    diferencas_codigo = [c for c in montagem.diferencas_codigo if c.diferenca]
     entradas_fora = list(pedido.entradas_fora_do_central.select_related("requisicao"))
     # A data do estoque vai no cabeçalho da coluna quando é a mesma em todos os materiais (a
     # importação do estoque substitui todos os saldos); por linha, só a que difere dela.
@@ -364,6 +386,9 @@ def pedido(request, pk):
             "pode_receber": pode_receber,
             "estoque_em": estoque_em,
             "concluido": resposta == "concluido",
+            "ressalvas_conclusao": _ressalvas_da_conclusao(linhas, situacao)
+            if resposta == "concluido"
+            else [],
         },
     )
 
