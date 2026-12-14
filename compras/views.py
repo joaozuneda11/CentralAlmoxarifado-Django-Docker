@@ -316,6 +316,17 @@ def pedido(request, pk):
         if c.diferenca and not c.codigo.startswith(regras.PREFIXO_SERVICO)
     ]
     entradas_fora = list(pedido.entradas_fora_do_central.select_related("requisicao"))
+    # A data do estoque vai no cabeçalho da coluna quando é a mesma em todos os materiais (a
+    # importação do estoque substitui todos os saldos); por linha, só a que difere dela.
+    datas_estoque = {
+        timezone.localtime(d["estoque"].em).date() for d in materiais if d["estoque"].disponivel
+    }
+    estoque_em = next(iter(datas_estoque)) if len(datas_estoque) == 1 else None
+    for dados in materiais:
+        estoque = dados["estoque"]
+        dados["estoque_data_propria"] = estoque.disponivel and (
+            estoque_em is None or timezone.localtime(estoque.em).date() != estoque_em
+        )
     return render(
         request,
         "compras/pedido.html",
@@ -350,6 +361,7 @@ def pedido(request, pk):
             "cursor": historico.cursor(proximo) if proximo else None,
             "inicio_historico": consultas.inicio_do_historico(),
             "pode_receber": pode_receber,
+            "estoque_em": estoque_em,
             "concluido": resposta == "concluido",
         },
     )

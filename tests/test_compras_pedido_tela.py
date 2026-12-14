@@ -231,8 +231,9 @@ def test_o_topo_tem_o_unico_h1_com_a_identidade_e_sem_o_cabecalho_padrao(client,
     assert "FORNECEDOR SINTÉTICO LTDA" in plano
     assert f"Pedido de {pedido.data:%d/%m/%Y}" in plano and f"Exercício {ANO}" in plano
     assert "Ausente do relatório desde" not in plano
-    # Os selos da situação e da disponibilidade, e os botões de receber no topo.
-    assert ">Com saldo</span>" in texto and ">Disponível</span>" in texto
+    # O selo da situação e os botões de receber no topo; "Disponível" não repete o que os botões
+    # já dizem.
+    assert ">Com saldo</span>" in texto and ">Disponível</span>" not in texto
     assert "Receber total" in plano and "Receber parcial" in plano
 
 
@@ -683,7 +684,15 @@ def test_anulado_e_subpedido_viram_notas_so_quando_diferentes_de_zero(client, lo
 def test_o_item_nao_tem_mais_o_disponivel_por_linha(client, logado, pedido):
     texto = _abrir(client, pedido)
     assert "Disponível" not in _plano(_secao(texto, "Itens"))
-    assert texto.count(">Disponível</span>") == 1  # só o selo do estado do pedido, no topo
+    assert ">Disponível</span>" not in texto  # nem no topo: os botões de receber respondem
+
+
+def test_o_selo_da_disponibilidade_aparece_quando_o_pedido_nao_esta_disponivel(client, logado):
+    pedido = importar_pedido([{"item": 1, "codigo": A}])
+    servicos.travar_pedido(pedido.pk, "TELA", "O SCPI mudou: item 1.")
+    texto = _abrir(client, pedido)
+    topo = texto[: texto.index('id="titulo-itens"')]
+    assert re.search(r'class="selo selo-aviso">\s*Travado\s*<', topo)
 
 
 def test_a_linha_do_material_tem_nome_ja_entrou_saldo_estoque_e_a_numeracao_original(
@@ -702,10 +711,15 @@ def test_a_linha_do_material_tem_nome_ja_entrou_saldo_estoque_e_a_numeracao_orig
     celulas = _linha_do_material(texto, A)
     assert _plano(celulas[0]) == "2"  # a numeração do SCPI, não a posição entre os materiais
     assert _plano(celulas[1]).startswith(f"{A} MATERIAL {A}")
-    assert _comeca_com(_plano(celulas[3]), "30")
-    assert f"posição de {_local(posicao, '%d/%m/%Y')}" in _plano(celulas[3])
+    # A posição do item presente é a do grupo No SCPI: não se repete na linha.
+    assert _plano(celulas[3]) == "30"
+    assert f"No SCPI · posição de {_local(posicao, '%d/%m %H:%M')}" in _plano(texto)
     assert _plano(celulas[4]) == "70"
-    assert _plano(celulas[5]) == f"12 · UN em {_local(agora, '%d/%m')}"
+    # A data do estoque, a mesma em todos os materiais, vai no cabeçalho da coluna e no rótulo.
+    assert _plano(celulas[5]) == "12 · UN"
+    em = _local(agora, "%d/%m")
+    assert f"Estoque atual em {em}" in _plano(_secao(texto, "Itens"))
+    assert f'data-rotulo="Estoque atual em {em}"' in texto
     assert _plano(celulas[7]) == "—"  # nenhuma entrega
     assert _plano(celulas[9]) == "70"
 
@@ -758,6 +772,24 @@ def test_o_item_ausente_diz_desde_quando_e_de_que_posicao_sao_os_numeros(client,
     texto = _abrir(client, pedido)
     assert esperado in _plano(_linha_do_material(texto, B)[1])
     assert "Item ausente" not in _plano(_linha_do_material(texto, A)[1])
+    # Só o item ausente repete a posição junto do "Já entrou": ela difere da do grupo No SCPI.
+    assert f"posição de {_local(posicao.inicio, '%d/%m/%Y')}" in _plano(
+        _linha_do_material(texto, B)[3]
+    )
+    assert "posição de" not in _plano(_linha_do_material(texto, A)[3])
+
+
+def test_a_data_do_estoque_fica_na_linha_so_quando_difere_das_outras(client, logado):
+    pedido = importar_pedido([{"item": 1, "codigo": A}, {"item": 2, "codigo": B}])
+    agora = timezone.now()
+    antes = agora - timedelta(days=5)
+    Material.objects.filter(codigo=A).update(estoque=Decimal("3"), estoque_em=agora)
+    Material.objects.filter(codigo=B).update(estoque=Decimal("4"), estoque_em=antes)
+    texto = _abrir(client, pedido)
+    assert _plano(_linha_do_material(texto, A)[5]) == f"3 · UN em {_local(agora, '%d/%m')}"
+    assert _plano(_linha_do_material(texto, B)[5]) == f"4 · UN em {_local(antes, '%d/%m')}"
+    itens = _secao(texto, "Itens")
+    assert "Estoque atual em" not in _plano(itens) and "data-estoque-em" not in itens
 
 
 def test_os_servicos_ficam_num_details_depois_dos_materiais_e_aberto_sem_material(client, logado):
@@ -915,10 +947,8 @@ def test_o_balanco_do_pedido_concluido_ausente_usa_a_ultima_posicao_e_nao_tem_li
     assert "Tudo o que foi pedido entrou." in plano
     livre = _balanco(texto, marca="No SCPI · última posição de")["Livre para receber"]
     assert livre.startswith("—") and not _comeca_com(livre, "10")
-    # Os números do item também são os da última posição do pedido.
-    assert f"posição de {_local(ultima.inicio, '%d/%m/%Y')}" in _plano(
-        _linha_do_material(texto, C)[3]
-    )
+    # Os números do item são os da última posição do pedido, que o grupo No SCPI já diz.
+    assert "posição de" not in _plano(_linha_do_material(texto, C)[3])
 
 
 def test_o_livre_para_receber_conta_so_o_item_sem_motivo_de_indisponibilidade(

@@ -9,9 +9,10 @@ onde a spec 014 já o oferece; a rota `compras:receber` recusa o pedido de outro
 O topo responde à pergunta do estado sem rolar. É um bloco tonal (`pedido-topo`) com o único `h1` da
 página; o cabeçalho padrão do layout (`pagina-cabecalho`) não aparece, só o "Voltar aos pedidos".
 
-- **Identidade**: o rótulo "Pedido de compra" e o número em mono, grande, no `h1`; ao lado do número os
-  selos da situação (`_situacao.html`, com o sufixo do pedido misto) e da disponibilidade
-  (`_estado.html`); abaixo, o fornecedor (código em mono e nome).
+- **Identidade**: o rótulo "Pedido de compra" e o número em mono, grande, no `h1`; ao lado do número o
+  selo da situação (`_situacao.html`, com o sufixo do pedido misto) e o da disponibilidade
+  (`_estado.html`) só quando o estado não é "Disponível" (disponível, os botões de receber já
+  respondem); abaixo, o fornecedor (código em mono e nome).
 - **Canto direito**: "Pedido de dd/mm/aaaa" e "Exercício aaaa" e, se o pedido está ausente, "Ausente do
   relatório desde dd/mm/aaaa"; embaixo, "Receber total" e "Receber parcial" quando `pode_receber`.
   A posição do SCPI não fica aqui: vai no grupo No SCPI.
@@ -75,9 +76,9 @@ As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados 
 | — | Item | número do item | mono |
 | — | Material | código (mono) e nome do cadastro | o código comprado nunca é trocado; original oculto sem nome; notas embaixo: "Controle por valor", o motivo da indisponibilidade (aviso âmbar), "Item ausente do relatório desde dd/mm/aaaa; os números são os da última posição, de dd/mm/aaaa" |
 | No SCPI | Pedido | `quantidade` e unidade | notas "N anulados" e "subpedido N" quando diferentes de zero |
-| No SCPI | Já entrou | `ja_entrou` | "posição de dd/mm/aaaa" do item |
+| No SCPI | Já entrou | `ja_entrou` | "posição de dd/mm/aaaa" só no item ausente (a do pedido está no grupo No SCPI) |
 | No SCPI | Saldo | `saldo_scpi` | |
-| No SCPI | Estoque atual | R7 | "12 · UN em dd/mm", "pelo 006.011.021", "Estoque indisponível" |
+| No SCPI | Estoque atual | R7 | "12 · UN", "pelo 006.011.021", "Estoque indisponível"; a data, quando é a mesma em todos os materiais, vai no cabeçalho ("Estoque atual em dd/mm") e no rótulo da célula; senão, "em dd/mm" em cada linha |
 | No Central | Recebido | `recebido_central` (FR-008) | traço no item por valor |
 | No Central | Última entrega | `ResumoItem.ultima_entrada` | traço se nenhuma |
 | No Central | Reservado | `reservado` | |
@@ -85,7 +86,9 @@ As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados 
 
 "Disponível" deixa de aparecer por linha (o estado do pedido responde); "Precisa de conferência" no
 item vira nota do material. Até 1024px cada item é um bloco com o material em cima e dois sub-blocos,
-No SCPI e No Central, com o rótulo de cada valor (`data-rotulo`).
+No SCPI e No Central, com o rótulo de cada valor (`data-rotulo`); até 640px cada sub-bloco é uma faixa
+com os quatro valores lado a lado, com rótulos curtos (`data-curto`: "Estoque", "Últ. entrega",
+"Livre") e a data comum do estoque no nome da faixa ("No SCPI · estoque em dd/mm").
 
 ## Recebimentos e o que veio de fora
 
@@ -114,7 +117,7 @@ requisição.
 | NF | a NF | a NF da requisição; vazia → "Sem NF" |
 | Materiais | código, unidade, quantidade, item | idem; o código em mais de um item vira "Item do pedido não identificado (itens 1 e 3)" |
 
-Sem nenhuma: "Nenhuma entrega identificada no Central." O recebimento cancelado não aparece em Entregas
+Sem nenhuma: a frase "Nenhuma entrega identificada no Central.", em texto secundário, sem o estado vazio. O recebimento cancelado não aparece em Entregas
 (aparece na linha do tempo, PR 2).
 
 ## Diferenças para o SCPI (FR-012)
