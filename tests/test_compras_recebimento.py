@@ -568,7 +568,7 @@ def test_editar_nao_deixa_mudar_a_quantidade_do_servico_gravado(usuario):
     recusada = _editar(antigo, usuario, itens=_itens(pedido, n1="20", n2="2"))
     assert not recusada.ok and recusada.motivo == "erros"
     erro = next(e for e in recusada.erros if e.campo.startswith("item-"))
-    assert "o serviço gravado não pode mudar de quantidade" in erro.mensagem
+    assert "não pode mudar de quantidade" in erro.mensagem
     assert "cancele o recebimento" in erro.mensagem
     assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
     assert antigo.versao == 1
@@ -623,7 +623,7 @@ def test_o_formulario_de_edicao_mostra_o_servico_gravado_sem_campo(client, usuar
     celula = texto.split(f'id="qtd-{servico}"')[1].split("</td>")[0]
     assert "<input" not in celula
     assert "1,5" in celula  # a quantidade gravada do serviço
-    assert "Gravado antes da regra de serviços: mantido como está." in texto
+    assert f"Gravado quando podia ser recebido; hoje: {MOTIVO_SERVICO}. Mantido como está." in texto
     assert "Para retirar, cancele o recebimento." in texto
     assert "Indisponível: é um serviço" not in texto
 
@@ -672,7 +672,7 @@ def test_post_da_edicao_com_outra_quantidade_do_servico_da_422_e_nada_muda(clien
         },
     )
     assert resposta.status_code == 422
-    assert "o serviço gravado não pode mudar de quantidade" in resposta.text
+    assert "não pode mudar de quantidade" in resposta.text
     assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
     assert antigo.versao == 1
 
@@ -708,3 +708,361 @@ def test_o_formulario_nao_oferece_o_servico_e_oferece_o_material(client, usuario
     assert f'id="marcar-{material}"' in texto and f'id="qtd-{material}"' in texto
     assert f'id="marcar-{servico}"' not in texto and f'id="qtd-{servico}"' not in texto
     assert "Indisponível: é um serviço: o Central não recebe serviços." in texto
+
+
+# --- O item gravado que ficou indisponível é preservado na edição, não só o serviço ---------------
+
+
+def _ocultar(codigo="006.011.020"):
+    from catalogo.models import Material
+
+    Material.objects.filter(codigo=codigo).update(oculto=True)
+
+
+def _gravado(recebimento):
+    recebimento.refresh_from_db()
+    return {i.item.item: (i.pk, i.quantidade) for i in recebimento.itens.select_related("item")}
+
+
+def test_editar_so_a_observacao_mantem_o_material_que_ficou_oculto(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10"})
+    antes = _gravado(r)
+    _ocultar()
+    assert _reservado(pedido, 1) == 10
+    # O formulário não oferece o item oculto: o POST não o traz.
+    ok = _editar(r, usuario, observacao="conferida", itens={})
+    assert ok.ok
+    assert _gravado(r) == antes
+    assert _reservado(pedido, 1) == 10
+    assert r.versao == 2 and r.observacao == "conferida"
+
+
+def test_editar_outro_material_deixa_o_oculto_intacto(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"})
+    oculto = _gravado(r)[1]
+    _ocultar()
+    assert _editar(r, usuario, itens=_itens(pedido, n2="7")).ok
+    gravado = _gravado(r)
+    assert gravado[1] == oculto and gravado[2][1] == Decimal("7")
+    assert _reservado(pedido, 1) == 10 and _reservado(pedido, 2) == 7
+
+
+def test_editar_nao_deixa_mudar_a_quantidade_do_material_oculto_gravado(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"})
+    antes = _gravado(r)
+    _ocultar()
+    recusada = _editar(r, usuario, itens=_itens(pedido, n1="12", n2="5"))
+    assert not recusada.ok and recusada.motivo == "erros"
+    erro = next(e for e in recusada.erros if e.campo.startswith("item-"))
+    assert "está indisponível e não pode mudar de quantidade" in erro.mensagem
+    assert "cancele o recebimento" in erro.mensagem
+    assert _gravado(r) == antes and r.versao == 1
+
+
+def test_a_mesma_quantidade_do_material_oculto_no_post_e_aceita_sem_recriar(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"})
+    oculto = _gravado(r)[1]
+    _ocultar()
+    assert _editar(r, usuario, itens=_itens(pedido, n1="10", n2="6")).ok
+    assert _gravado(r)[1] == oculto and _gravado(r)[2][1] == Decimal("6")
+
+
+def test_material_oculto_nao_gravado_enviado_no_post_continua_recusado(pedido, usuario):
+    r = preparar(pedido, usuario, {2: "4"})
+    antes = _gravado(r)
+    _ocultar()
+    recusada = _editar(r, usuario, itens=_itens(pedido, n1="10", n2="4"))
+    assert not recusada.ok and any("oculto" in e.mensagem for e in recusada.erros)
+    assert _gravado(r) == antes and r.versao == 1
+
+
+def test_recebimento_cujo_unico_item_ficou_indisponivel_aceita_editar_a_observacao(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10"})
+    antes = _gravado(r)
+    _ocultar()
+    ok = _editar(r, usuario, observacao="só ele", itens={})
+    assert ok.ok and _gravado(r) == antes and r.observacao == "só ele"
+    assert _reservado(pedido, 1) == 10
+
+
+def test_item_gravado_que_ficou_sem_saldo_no_scpi_tambem_e_preservado(pedido, usuario):
+    from compras.models import ItemPedidoCompra
+
+    r = preparar(pedido, usuario, {2: "4"})
+    antes = _gravado(r)
+    ItemPedidoCompra.objects.filter(pk=item_do_pedido(pedido, 2).pk).update(saldo_scpi=0)
+    assert _editar(r, usuario, observacao="x", itens={}).ok
+    assert _gravado(r) == antes
+
+
+def test_item_disponivel_gravado_e_desmarcado_continua_sendo_retirado(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"})
+    assert _editar(r, usuario, itens=_itens(pedido, n2="4")).ok
+    assert set(_gravado(r)) == {2}
+    assert _reservado(pedido, 1) == 0
+
+
+def test_o_formulario_de_edicao_mostra_o_material_oculto_gravado_sem_campo(client, usuario):
+    from django.urls import reverse
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "12,5", 2: "4"}, nf="801")
+    _ocultar()
+    client.force_login(usuario)
+    resposta = client.get(reverse("compras:editar_recebimento", args=[r.pk]))
+    assert resposta.status_code == 200
+    texto = resposta.text
+    oculto, disponivel = (i.pk for i in pedido.itens.order_by("item"))
+    assert f'name="marcar-{oculto}"' not in texto and f'name="qtd-{oculto}"' not in texto
+    assert f'id="marcar-{disponivel}"' in texto and f'id="qtd-{disponivel}"' in texto
+    celula = texto.split(f'id="qtd-{oculto}"')[1].split("</td>")[0]
+    assert "<input" not in celula and "12,5" in celula
+    assert (
+        "Gravado quando podia ser recebido; hoje: o material está oculto no cadastro. "
+        "Mantido como está. Para retirar, cancele o recebimento." in texto
+    )
+
+
+def test_post_da_edicao_com_outra_quantidade_do_material_oculto_da_422_e_nada_muda(client, usuario):
+    from django.urls import reverse
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="802")
+    antes = _gravado(r)
+    _ocultar()
+    oculto, disponivel = (i.pk for i in pedido.itens.order_by("item"))
+    client.force_login(usuario)
+    resposta = client.post(
+        reverse("compras:editar_recebimento", args=[r.pk]),
+        {
+            "envio": str(r.envio),
+            "versao": r.versao,
+            "nf": "802",
+            "data_recebimento": timezone.localdate().isoformat(),
+            f"marcar-{oculto}": "1",
+            f"qtd-{oculto}": "3",
+            f"marcar-{disponivel}": "1",
+            f"qtd-{disponivel}": "4",
+        },
+    )
+    assert resposta.status_code == 422
+    assert "não pode mudar de quantidade" in resposta.text
+    assert _gravado(r) == antes and r.versao == 1
+
+
+# --- A corrida entre abrir a página de edição e enviá-la --------------------------------------
+
+
+def _campos_escondidos(texto):
+    """Os `input type=hidden` do formulário, como o navegador os reenviaria."""
+    import re
+
+    campos = dict(re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)"', texto))
+    campos.pop("csrfmiddlewaretoken", None)
+    return campos
+
+
+def _abrir_e_enviar(client, recebimento, *, marcar, observacao="", antes=None, **mudar):
+    """Abre a edição (GET), roda `antes()` (o que muda no meio) e envia o POST que o formulário
+    gera: os campos escondidos do GET, NF, data, observação e os itens `marcar`
+    ({id do item → quantidade})."""
+    from django.urls import reverse
+
+    url = reverse("compras:editar_recebimento", args=[recebimento.pk])
+    aberta = client.get(url)
+    assert aberta.status_code == 200
+    campos = _campos_escondidos(aberta.text)
+    if antes:
+        antes()
+    campos.update(
+        nf=recebimento.nf,
+        data_recebimento=recebimento.data_recebimento.isoformat(),
+        observacao=observacao,
+    )
+    for item_id, quantidade in marcar.items():
+        campos[f"marcar-{item_id}"] = "1"
+        campos[f"qtd-{item_id}"] = quantidade
+    return client.post(url, campos)
+
+
+def test_o_formulario_de_edicao_traz_as_marcas_do_que_mostrou(client, usuario):
+    from django.urls import reverse
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="810")
+    _ocultar()
+    client.force_login(usuario)
+    escondidos = _campos_escondidos(
+        client.get(reverse("compras:editar_recebimento", args=[r.pk])).text
+    )
+    oculto = item_do_pedido(pedido, 1).pk
+    assert escondidos["edicao_marcada"] == "1"
+    assert escondidos[f"preservado-{oculto}"] == "10"
+    assert not any(k.startswith("preservado-") and k != f"preservado-{oculto}" for k in escondidos)
+
+
+def test_item_que_voltou_a_ser_recebivel_entre_o_get_e_o_post_nao_e_apagado(client, usuario):
+    from catalogo.models import Material
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="811")
+    antes = _gravado(r)
+    primeiro, segundo = item_do_pedido(pedido, 1).pk, item_do_pedido(pedido, 2).pk
+    _ocultar()
+    client.force_login(usuario)
+
+    def desocultar():
+        Material.objects.filter(codigo="006.011.020").update(oculto=False)
+
+    resposta = _abrir_e_enviar(
+        client, r, marcar={segundo: "4"}, observacao="nova", antes=desocultar
+    )
+    assert resposta.status_code == 422
+    assert "voltou a poder ser recebido desde que a página abriu" in resposta.text
+    assert _gravado(r) == antes and r.versao == 1 and r.observacao == ""
+    assert _reservado(pedido, 1) == 10
+    # A recusa o mostra editável, marcado e com a quantidade gravada.
+    assert f'id="marcar-{primeiro}"' in resposta.text
+    marca = resposta.text.split(f'id="marcar-{primeiro}"')[1].split(">")[0]
+    assert " checked" in marca
+    campo = resposta.text.split(f'id="qtd-{primeiro}"')[1].split(">")[0]
+    assert 'value="10"' in campo
+    # Confirmar com o item marcado salva.
+    de_novo = _abrir_e_enviar(client, r, marcar={primeiro: "10", segundo: "4"}, observacao="nova")
+    assert de_novo.status_code == 302
+    assert _gravado(r)[1][1] == Decimal("10") and r.observacao == "nova" and r.versao == 2
+
+
+def test_item_que_ficou_indisponivel_entre_o_get_e_o_post_nao_e_retirado_em_silencio(
+    client, usuario
+):
+    from compras.models import ItemPedidoCompra
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="812")
+    antes = _gravado(r)
+    primeiro, segundo = item_do_pedido(pedido, 1).pk, item_do_pedido(pedido, 2).pk
+    client.force_login(usuario)
+
+    def sem_saldo():
+        ItemPedidoCompra.objects.filter(pk=primeiro).update(saldo_scpi=0)
+
+    # A pessoa o desmarcou (para retirar) com o formulário aberto.
+    resposta = _abrir_e_enviar(client, r, marcar={segundo: "4"}, antes=sem_saldo)
+    assert resposta.status_code == 422
+    assert "ficou indisponível desde que a página abriu" in resposta.text
+    assert "cancele o recebimento" in resposta.text
+    assert _gravado(r) == antes and r.versao == 1
+    assert _reservado(pedido, 1) == 10
+
+
+@pytest.mark.parametrize("com_oculto", [True, False])
+def test_sem_mudanca_entre_o_get_e_o_post_editar_a_observacao_salva(client, usuario, com_oculto):
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="813")
+    antes = _gravado(r)
+    primeiro, segundo = item_do_pedido(pedido, 1).pk, item_do_pedido(pedido, 2).pk
+    if com_oculto:
+        _ocultar()
+    client.force_login(usuario)
+    marcar = {segundo: "4"} if com_oculto else {primeiro: "10", segundo: "4"}
+    resposta = _abrir_e_enviar(client, r, marcar=marcar, observacao="só a observação")
+    assert resposta.status_code == 302
+    r.refresh_from_db()
+    assert r.observacao == "só a observação" and r.versao == 2
+    assert {n: q for n, (_, q) in _gravado(r).items()} == {n: q for n, (_, q) in antes.items()}
+    if com_oculto:
+        assert _gravado(r)[1] == antes[1]  # o oculto: a mesma linha
+
+
+def test_item_disponivel_desmarcado_sem_mudanca_continua_sendo_retirado_pelo_formulario(
+    client, usuario
+):
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="814")
+    segundo = item_do_pedido(pedido, 2).pk
+    client.force_login(usuario)
+    assert _abrir_e_enviar(client, r, marcar={segundo: "4"}).status_code == 302
+    assert set(_gravado(r)) == {2} and _reservado(pedido, 1) == 0
+
+
+# --- Com item preservado, a NF e a data não mudam pela edição ---------------------------------
+
+MENSAGEM_NF_E_DATA = "a NF e a data não mudam pela edição"
+
+
+def test_com_material_oculto_preservado_trocar_a_nf_e_recusado_e_nada_muda(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="820")
+    antes = _gravado(r)
+    _ocultar()
+    recusada = _editar(r, usuario, nf="821", itens=_itens(pedido, n2="4"))
+    assert not recusada.ok and recusada.motivo == "erros"
+    assert [(e.campo, MENSAGEM_NF_E_DATA in e.mensagem) for e in recusada.erros] == [("nf", True)]
+    r.refresh_from_db()
+    assert (r.nf, r.versao) == ("820", 1) and r.chave_nf.endswith(":820")
+    assert _gravado(r) == antes
+
+
+def test_com_material_oculto_preservado_trocar_a_data_e_recusado_e_nada_muda(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="822")
+    antes = _gravado(r)
+    _ocultar()
+    outra = r.data_recebimento - timedelta(days=1)
+    recusada = _editar(r, usuario, data_recebimento=outra, itens=_itens(pedido, n2="4"))
+    assert not recusada.ok
+    assert [e.campo for e in recusada.erros] == ["data_recebimento"]
+    assert MENSAGEM_NF_E_DATA in recusada.erros[0].mensagem
+    r.refresh_from_db()
+    assert r.data_recebimento == timezone.localdate() and r.versao == 1
+    assert _gravado(r) == antes
+
+
+def test_com_material_oculto_preservado_a_mesma_nf_com_zeros_a_esquerda_e_a_observacao_salvam(
+    pedido, usuario
+):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="823")
+    _ocultar()
+    ok = _editar(r, usuario, nf="000823", observacao="nova", itens=_itens(pedido, n2="6"))
+    assert ok.ok
+    r.refresh_from_db()
+    assert (r.nf, r.observacao, r.versao) == ("823", "nova", 2)
+
+
+def test_sem_item_preservado_trocar_a_nf_e_a_data_continua_funcionando(pedido, usuario):
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="824")
+    ontem = r.data_recebimento - timedelta(days=1)
+    assert _editar(r, usuario, nf="825", data_recebimento=ontem, itens=_itens(pedido, n1="10")).ok
+    r.refresh_from_db()
+    assert (r.nf, r.data_recebimento, r.versao) == ("825", ontem, 2)
+
+
+def test_o_formulario_com_item_preservado_mostra_a_dica_da_nf_e_da_data(client, usuario):
+    from django.urls import reverse
+
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="826")
+    client.force_login(usuario)
+    url = reverse("compras:editar_recebimento", args=[r.pk])
+    assert 'id="dica-edicao-nf"' not in client.get(url).text
+    _ocultar()
+    texto = client.get(url).text
+    assert 'id="dica-edicao-nf"' in texto and 'id="dica-edicao-data"' in texto
+    assert 'name="nf"' in texto and 'name="data_recebimento"' in texto
+    assert "disabled" not in texto.split('name="nf"')[1].split(">")[0]
+
+
+def test_post_da_edicao_com_item_preservado_e_outra_nf_da_422_e_nada_muda(client, usuario):
+    pedido = pedido_padrao()
+    r = preparar(pedido, usuario, {1: "10", 2: "4"}, nf="827")
+    antes = _gravado(r)
+    segundo = item_do_pedido(pedido, 2).pk
+    _ocultar()
+    client.force_login(usuario)
+
+    def trocar_a_nf():
+        r.nf = "828"  # o formulário abre com 827 e a pessoa digita outra
+
+    resposta = _abrir_e_enviar(client, r, marcar={segundo: "4"}, antes=trocar_a_nf)
+    assert resposta.status_code == 422 and MENSAGEM_NF_E_DATA in resposta.text
+    r.refresh_from_db()
+    assert r.nf == "827" and r.versao == 1 and _gravado(r) == antes

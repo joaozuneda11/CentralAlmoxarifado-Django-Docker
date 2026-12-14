@@ -410,14 +410,16 @@ def _contexto_formulario(
         "erros": list(erros),
         "erros_por_campo": por_campo,
         "recebimento": recebimento,
-        # Na edição, o serviço que o recebimento já tinha: mostrado como está, sem campo.
-        "servicos_gravados": {
+        # Na edição, o item que o recebimento já tinha e que hoje está indisponível (`motivo`):
+        # mostrado como está, sem campo.
+        "itens_preservados": {
             item_id: gravado.quantidade
-            for item_id, gravado in servicos._servicos_gravados(recebimento).items()
+            for item_id, gravado in servicos.itens_preservados_na_edicao(
+                recebimento, linhas
+            ).items()
         }
         if recebimento is not None
         else {},
-        "mensagem_servico_gravado": regras.MENSAGEM_SERVICO_GRAVADO,
         "modo": modo,
         # O modo "total" tem os controles de travar e voltar; ele abre travado só quando o
         # formulário é exatamente o total (uma recusa com quantidade editada abre livre, com o
@@ -498,6 +500,22 @@ def recebimento(request, pk):
     )
 
 
+def _marcar_o_que_voltou_a_ser_recebivel(formulario, recebimento, linhas) -> None:
+    """Na recusa da edição, o item que a página mostrou sem campo e que hoje pode ser recebido
+    reaparece editável, marcado e com a quantidade gravada: para salvar de novo basta confirmar."""
+    preservados = servicos.itens_preservados_na_edicao(recebimento, linhas)
+    for gravado in recebimento.itens.all():
+        item_id = gravado.item_id
+        if (
+            item_id in formulario.preservados_mostrados
+            and item_id not in preservados
+            and item_id not in formulario.marcados
+        ):
+            formulario.marcados[item_id] = formulario.quantidades[item_id] = qtd_br(
+                gravado.quantidade
+            )
+
+
 @login_required
 @never_cache
 def editar_recebimento(request, pk):
@@ -513,6 +531,8 @@ def editar_recebimento(request, pk):
             data_recebimento=formulario.data_recebimento,
             observacao=formulario.observacao,
             itens=_itens_do_post(formulario),
+            edicao_marcada=formulario.edicao_marcada,
+            preservados_mostrados=formulario.preservados_mostrados,
         )
         if resposta.ok:
             messages.success(request, resposta.mensagem)
@@ -521,6 +541,7 @@ def editar_recebimento(request, pk):
             messages.error(request, resposta.mensagem)
             return redirect("compras:recebimento", pk=recebimento.pk)
         pedido, linhas, estado = _pedido_com_saldos(pedido.pk, ignorar=recebimento.pk)
+        _marcar_o_que_voltou_a_ser_recebivel(formulario, recebimento, linhas)
         contexto = _contexto_formulario(
             pedido, linhas, estado, formulario, erros=resposta.erros, recebimento=recebimento
         )

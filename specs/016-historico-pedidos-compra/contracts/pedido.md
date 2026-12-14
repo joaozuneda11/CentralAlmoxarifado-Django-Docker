@@ -79,11 +79,26 @@ colunas Pedido, Já entrou e Saldo. O serviço nunca se recebe pelo Central, nem
 servidor: `regras.disponibilidade` o recusa com o motivo "é um serviço: o Central não recebe serviços"
 (qualquer controle, cadastro ou saldo), o que vale no formulário do recebimento (parcial e total), em
 `preparar_recebimento` e em `editar_recebimento` (que recusa serviço novo). Um recebimento já preparado
-com serviço continua cancelável e o robô o lança como preparado; editá-lo **preserva** o serviço já
-gravado, com a mesma quantidade (`servicos._servicos_gravados`): o formulário de edição o mostra sem
-campo, com "Gravado antes da regra de serviços: mantido como está. Para retirar, cancele o
-recebimento.", o servidor recusa outra quantidade para ele (erro no campo do item) e ele conta para o
-"ao menos um item" (um recebimento só de serviço salva a edição); só o cancelamento o retira.
+com serviço continua cancelável e o robô o lança como preparado; editá-lo **preserva** o serviço
+gravado, como todo item gravado que hoje está indisponível (`servicos.itens_preservados_na_edicao`,
+pelo mesmo `motivo` do formulário: veja R4 da spec 014): mesma linha, mesma quantidade e mesma reserva.
+O formulário de edição o mostra sem campo, com "Gravado quando podia ser recebido; hoje: <motivo>.
+Mantido como está. Para retirar, cancele o recebimento."; o servidor recusa outra quantidade para ele
+(erro no campo do item) e ele conta para o "ao menos um item" (um recebimento só de itens preservados
+salva a edição); só o cancelamento o retira.
+O formulário de edição reenvia o que mostrou (`edicao_marcada=1` e, por item mostrado sem campo,
+`preservado-<id>`), e o servidor confronta com o estado de agora, dentro da trava, para a edição nunca
+apagar nem manter o que a pessoa não viu: item mostrado sem campo que voltou a poder ser recebido
+("voltou a poder ser recebido desde que a página abriu; confira a quantidade e salve de novo": a
+recusa o mostra editável, marcado e com a quantidade gravada) e item oferecido como editável que ficou
+indisponível e veio desmarcado ("ficou indisponível desde que a página abriu e não pode ser retirado
+pela edição; para retirá-lo, cancele o recebimento"). Nada muda, nem a versão. Sem as marcas (chamada
+direta ao serviço), vale só o estado de agora.
+Com item preservado, a **NF e a data do recebimento não mudam pela edição** (o servidor compara a NF
+normalizada, como a `chave_nf`): recusa em `nf` e `data_recebimento` com "Um item deste recebimento
+ficou indisponível; a NF e a data não mudam pela edição. Para mudá-las, cancele o recebimento e
+prepare outro.", sem mudar nada; o formulário mostra isso como dica embaixo dos dois campos, sem
+desabilitá-los (a regra é a do servidor). Observação e itens disponíveis continuam editáveis.
 Um recebimento assim ainda reserva o serviço: o número do Reservado continua só dos materiais, e a nota
 do indicador acrescenta "e N serviço(s) reservado(s)"; no pedido só de serviços, o grupo Central
 aparece, só com o Reservado (N serviços) e o recebimento, enquanto houver reserva em serviço. O serviço ausente continua na lista e em K, com a nota "Item ausente do

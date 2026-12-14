@@ -115,9 +115,20 @@ cadastro só descarta o grupo 800 nos tipos de produto, e um serviço de pedido 
 `Q` e saldo. Por isso o serviço é recusado pelo prefixo do `CADPRO`, na regra pura, que vale no
 formulário, em `preparar_recebimento` e em `editar_recebimento` (revisão do PR 29). O recebimento já
 preparado com um serviço continua cancelável (o cancelamento não revalida os itens) e o robô lança o
-que foi preparado, sem mudança. A edição desse recebimento preserva o serviço já gravado com a mesma
-quantidade (não aceita serviço novo nem outra quantidade, e o conta para o "ao menos um item"); só o
-cancelamento o retira.
+que foi preparado, sem mudança. A edição preserva **todo item já gravado que hoje tem motivo de
+indisponibilidade** (o serviço é um caso: também o material que ficou oculto ou saiu do cadastro, o
+item sem saldo no SCPI ou com mais de 3 casas), `servicos.itens_preservados_na_edicao`, pelo mesmo
+cálculo do formulário (`consultas.saldos_do_pedido`, `ignorar` o próprio recebimento): a mesma linha,
+a mesma quantidade e a mesma reserva, sem validação por saldo; não aceita outra quantidade (erro no
+campo do item, nada muda) nem item indisponível que não estava gravado, e o conta para o "ao menos um
+item". Sem isso a edição apagaria o item em silêncio, liberando a reserva, e ele não voltaria. Só o
+cancelamento o retira. O formulário reenvia o que mostrou (`edicao_marcada` e `preservado-<id>`) e o
+servidor recusa, sem mudar nada, o item mostrado sem campo que voltou a ser recebível desde a abertura
+(a recusa o mostra editável e marcado) e o item oferecido como editável que ficou indisponível e veio
+desmarcado (só o cancelamento o retira). Com item preservado, a NF e a data não mudam pela edição (recusa em
+`nf` e `data_recebimento`; a NF se compara normalizada): trocar a NF reapresentaria ao robô, sob
+outra NF, a reserva de um item que o Central não receberia hoje. O pedido que não aceita recebimento (ausente, travado, outro exercício) segue
+recusando a edição inteira.
 
 **Motivo**: a FR-003 pede quantidade e cadastro. O material oculto sumiu do cadastro do SCPI e não é
 recebido. A quantidade com 4 casas não caberia nas 3 casas da FR-008.
