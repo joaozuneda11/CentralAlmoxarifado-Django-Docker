@@ -23,19 +23,22 @@
     {% csrf_token %}
     <input type="hidden" name="envio" value="{{ formulario.envio }}">
     {% if formulario.versao %}<input type="hidden" name="versao" value="{{ formulario.versao }}">{% endif %}
+    {% if recebimento %}<input type="hidden" name="edicao_marcada" value="1">{% endif %}
 
     <section class="cartao" aria-labelledby="titulo-nota">
       <h2 class="cartao-titulo" id="titulo-nota">Nota fiscal</h2>
       <div class="dados">
         <div class="campo{% if erros_por_campo.nf %} campo-com-erro{% endif %}">
           <label class="campo-rotulo" for="nf">Número da NF</label>
-          <input id="nf" class="campo-entrada mono" type="text" name="nf" inputmode="numeric" maxlength="12" autocomplete="off" value="{{ formulario.nf }}" aria-describedby="dica-nf{% if erros_por_campo.nf %} erro-nf{% endif %}"{% if erros_por_campo.nf %} aria-invalid="true"{% endif %}>
+          <input id="nf" class="campo-entrada mono" type="text" name="nf" inputmode="numeric" maxlength="12" autocomplete="off" value="{{ formulario.nf }}" aria-describedby="dica-nf{% if itens_preservados %} dica-edicao-nf{% endif %}{% if erros_por_campo.nf %} erro-nf{% endif %}"{% if erros_por_campo.nf %} aria-invalid="true"{% endif %}>
           <p class="campo-dica" id="dica-nf">Só algarismos, até 12. Os zeros à esquerda não contam.</p>
+          {% if itens_preservados %}<p class="campo-dica" id="dica-edicao-nf">Um item deste recebimento ficou indisponível; a NF e a data não mudam pela edição. Para mudá-las, cancele o recebimento e prepare outro.</p>{% endif %}
           {% for m in erros_por_campo.nf %}<p class="campo-erro" id="erro-nf">{{ m }}</p>{% endfor %}
         </div>
         <div class="campo{% if erros_por_campo.data_recebimento %} campo-com-erro{% endif %}">
           <label class="campo-rotulo" for="data_recebimento">Data do recebimento</label>
-          <input id="data_recebimento" class="campo-entrada" type="date" name="data_recebimento" min="{{ pedido.data|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" value="{{ formulario.data_texto }}"{% if erros_por_campo.data_recebimento %} aria-invalid="true" aria-describedby="erro-data"{% endif %}>
+          <input id="data_recebimento" class="campo-entrada" type="date" name="data_recebimento" min="{{ pedido.data|date:'Y-m-d' }}" max="{{ hoje|date:'Y-m-d' }}" value="{{ formulario.data_texto }}"{% if erros_por_campo.data_recebimento %} aria-invalid="true"{% endif %}{% if itens_preservados or erros_por_campo.data_recebimento %} aria-describedby="{% if itens_preservados %}dica-edicao-data{% endif %}{% if itens_preservados and erros_por_campo.data_recebimento %} {% endif %}{% if erros_por_campo.data_recebimento %}erro-data{% endif %}"{% endif %}>
+          {% if itens_preservados %}<p class="campo-dica" id="dica-edicao-data">Um item deste recebimento ficou indisponível; a NF e a data não mudam pela edição. Para mudá-las, cancele o recebimento e prepare outro.</p>{% endif %}
           {% for m in erros_por_campo.data_recebimento %}<p class="campo-erro" id="erro-data">{{ m }}</p>{% endfor %}
         </div>
       </div>
@@ -76,14 +79,21 @@
             </tr>
           </thead>
           <tbody>
-            {% for l in linhas %}
-            <tr>
+            {% for l in linhas|dictsort:"eh_servico" %}
+            <tr{% if l.eh_servico %} class="texto-secundario texto-pequeno"{% endif %}>
               <td class="celula-marca">{% if l.motivo %}—{% else %}<label><input type="checkbox" id="marcar-{{ l.item_id }}" name="marcar-{{ l.item_id }}" value="1" aria-label="Receber o item {{ l.numero }}"{% if l.item_id in formulario.marcados %} checked{% endif %}{% if l.item_id in total_sugerido %} data-sugerido="1"{% endif %}></label>{% endif %}</td>
               <td class="mono">{{ l.numero }}</td>
-              <td><span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
+              <td>{% if l.eh_servico %}Serviço · {% endif %}<span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo and l.item_id not in itens_preservados %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
               <td>{{ l.saldo_livre|quantidade }} {{ l.item.unidade }}</td>
               <td>
-                {% if not l.motivo %}
+                {% if l.item_id in itens_preservados %}
+                {% with erros_item=erros_por_campo|obter:l.campo_erro %}
+                <input type="hidden" name="preservado-{{ l.item_id }}" value="{{ itens_preservados|obter:l.item_id|quantidade }}">
+                <span id="qtd-{{ l.item_id }}" class="mono">{{ itens_preservados|obter:l.item_id|quantidade }} {{ l.item.unidade }}</span>
+                <br><span class="texto-secundario texto-pequeno">Gravado quando podia ser recebido; hoje: {{ l.motivo }}. Mantido como está. Para retirar, cancele o recebimento.</span>
+                {% for m in erros_item %}<p class="campo-erro">{{ m }}</p>{% endfor %}
+                {% endwith %}
+                {% elif not l.motivo %}
                 {% with erros_item=erros_por_campo|obter:l.campo_erro %}
                 <input id="qtd-{{ l.item_id }}" class="campo-entrada mono" type="text" name="qtd-{{ l.item_id }}" inputmode="decimal" autocomplete="off" value="{% if l.item_id in formulario.quantidades %}{{ formulario.quantidades|obter:l.item_id }}{% endif %}" aria-label="Quantidade do item {{ l.numero }}"{% if l.item_id in total_sugerido %} data-sugerido="{{ total_sugerido|obter:l.item_id }}"{% endif %}{% if erros_item %} aria-invalid="true" aria-describedby="qtd-erro-{{ l.item_id }}"{% endif %}>
                 {% if erros_item %}<div id="qtd-erro-{{ l.item_id }}">{% for m in erros_item %}<p class="campo-erro">{{ m }}</p>{% endfor %}</div>{% endif %}

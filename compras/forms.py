@@ -39,6 +39,11 @@ class FormularioRecebimento:
     versao: int | None = None
     marcados: dict[int, str] = field(default_factory=dict)  # {id do item → quantidade digitada}
     quantidades: dict[int, str] = field(default_factory=dict)  # tudo o que foi digitado
+    # Só na edição: o que a página mostrou. `edicao_marcada` diz que o POST veio do formulário que
+    # conhece as marcas, e `preservados_mostrados`, os itens que ele mostrou sem campo (gravados e
+    # indisponíveis quando abriu); o servidor os confere com o estado de agora.
+    edicao_marcada: bool = False
+    preservados_mostrados: set[int] = field(default_factory=set)
 
     @classmethod
     def novo(cls, modo: str, linhas) -> "FormularioRecebimento":
@@ -94,7 +99,13 @@ class FormularioRecebimento:
             data_recebimento=_data(post.get("data_recebimento", "")),
             observacao=(post.get("observacao") or "").strip(),
             versao=versao,
+            edicao_marcada=bool(post.get("edicao_marcada")),
         )
+        for chave in post:
+            if chave.startswith("preservado-") and chave[len("preservado-") :].isascii():
+                sufixo = chave[len("preservado-") :]
+                if sufixo.isdigit():
+                    formulario.preservados_mostrados.add(int(sufixo))
         for linha in linhas:
             texto = post.get(f"qtd-{linha.item_id}", "").strip()
             if texto:

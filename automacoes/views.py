@@ -577,8 +577,12 @@ def conferir_entradas(request):
 @login_required
 @require_POST
 def destravar_pedido_entradas(request, pk):
-    """Destrava um pedido (todas as travas abertas), com o motivo e uma importação posterior."""
-    destino = url_da_aba("entradas")
+    """Destrava um pedido (todas as travas abertas), com o motivo e uma importação posterior.
+    Volta à aba Entradas, ou ao detalhe do pedido se o formulário veio de lá (`origem=pedido`)."""
+    if request.POST.get("origem") == "pedido":
+        destino = reverse("compras:pedido", args=[pk])
+    else:
+        destino = url_da_aba("entradas")
     if ExecucaoRobo.em_andamento().exists():
         messages.warning(request, "Há um lançamento em andamento. Destrave quando ele terminar.")
         return redirect(destino)

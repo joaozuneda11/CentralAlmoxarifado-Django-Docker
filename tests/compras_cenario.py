@@ -108,6 +108,30 @@ def preparar(
     return resposta.recebimento
 
 
+def recebimento_antigo(
+    pedido: PedidoCompra, usuario, itens: dict[int, str], nf="601", status="PREPARADO"
+) -> Recebimento:
+    """Um recebimento gravado direto no banco, sem a validação de hoje: o que foi preparado antes de
+    o servidor recusar o serviço. `itens` é {número do item no pedido → quantidade}."""
+    from compras.models import ItemRecebimento
+
+    por_numero = {i.item: i for i in pedido.itens.all()}
+    recebimento = Recebimento.objects.create(
+        pedido=pedido,
+        nf=nf,
+        fornecedor_codigo=pedido.fornecedor_codigo,
+        chave_nf=f"{pedido.fornecedor_codigo}:{nf}",
+        data_recebimento=timezone.localdate(),
+        status=status,
+        preparado_por=usuario,
+    )
+    for numero, quantidade in itens.items():
+        ItemRecebimento.objects.create(
+            recebimento=recebimento, item=por_numero[numero], quantidade=quantidade
+        )
+    return recebimento
+
+
 # --- Spec 016: pedidos encerrados, lançados e entradas de fora ------------------------------
 
 

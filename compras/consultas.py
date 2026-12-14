@@ -133,6 +133,10 @@ class LinhaSaldo:
         return self.item.item
 
     @property
+    def eh_servico(self) -> bool:
+        return self.item.codigo.startswith(regras.PREFIXO_SERVICO)
+
+    @property
     def saldo_scpi(self) -> Decimal:
         return self.item.saldo_scpi
 
@@ -245,6 +249,199 @@ def estados_dos_pedidos(pedidos: list[PedidoCompra]) -> dict[int, str]:
         else:
             estados[pedido.pk] = "disponivel"
     return estados
+
+
+@dataclass(frozen=True)
+class Indicador:
+    """Um número do balanço do pedido (contrato `pedido.md`): o rótulo, o valor (quantidade ou
+    contagem), o complemento que o acompanha ("UN", "de 4 itens") e as notas de baixo."""
+
+    rotulo: str
+    valor: Decimal | int | None  # None: sem número (item fora do relatório), vira traço
+    complemento: str = ""
+    notas: tuple[str, ...] = ()
+    forte: bool = False
+
+
+@dataclass(frozen=True)
+class Balanco:
+    """O balanço SCPI x Central do topo do pedido. `central` é `None` sem material (só serviços)."""
+
+    scpi: list[Indicador]
+    central: list[Indicador] | None
+
+
+def _plural(n: int, singular: str, plural: str) -> str:
+    return singular if n == 1 else plural
+
+
+def _contado(n: int, total: int, singular: str, plural: str) -> tuple[int, str]:
+    return n, f"de {total} {_plural(total, singular, plural)}"
+
+
+def _nota_dos_abertos(abertos: list[Recebimento]) -> tuple[str, ...]:
+    """A nota do "Reservado": o recebimento aberto (rótulo e estado) ou quantos estão abertos, com
+    os que pedem atenção. O lançado reserva, mas não aparece aqui: está em Entregas."""
+    if not abertos:
+        return ()
+    if len(abertos) == 1:
+        return (f"{abertos[0].rotulo} · {abertos[0].get_status_display()}",)
+    nota = f"{len(abertos)} recebimentos abertos"
+    partes = []
+    for status, texto in (
+        (Recebimento.Status.ERRO, "com erro"),
+        (Recebimento.Status.VERIFICAR, "em verificação"),
+        (Recebimento.Status.EM_LANCAMENTO, "em lançamento"),
+    ):
+        n = sum(1 for r in abertos if r.status == status)
+        if n:
+            partes.append(f"{n} {texto}")
+    return (f"{nota}: {', '.join(partes)}" if partes else nota,)
+
+
+def _nota_fora(d: dict) -> tuple[str, ...]:
+    desde = d.get("fora_desde")
+    return (f"ausente do relatório desde {desde:%d/%m}" if desde else "ausente do relatório",)
+
+
+def _livre(d: dict) -> bool:
+    """O item entra em "Livre para receber": fora do relatório ou com motivo de indisponibilidade
+    não conta (o mesmo item que a tabela destaca)."""
+    linha = d["linha"]
+    return not d.get("fora") and linha.motivo is None and linha.saldo_livre > 0
+
+
+def balanco_do_pedido(
+    itens: list[dict],
+    abertos: list[Recebimento],
+    ultima_entrega: date | None,
+    pode_receber: bool,
+) -> Balanco:
+    """Os indicadores do topo do pedido (contrato `pedido.md`, "Balanço"), de dados já lidos:
+    `itens` são os dicts da view (`linha`, `resumo`, `por_quantidade`, `fora`, `fora_desde`). Um
+    material só: as quantidades (se for por quantidade); dois ou mais: "N de M itens". M conta só os
+    materiais (o serviço é o código `800.`); só serviços, o SCPI conta serviços e o Central não
+    aparece. O item (ou o pedido) fora do relatório tem os números da última posição: conta em M,
+    Pedido e Já entrou, mas não em Saldo a entregar nem em Livre para receber."""
+    materiais = [d for d in itens if not d["linha"].eh_servico]
+    servicos = [d for d in itens if d["linha"].eh_servico]
+    # O serviço não entra nos números do Central, mas um recebimento preparado antes de a regra
+    # existir pode reservá-lo: a nota do Reservado não deixa isso escondido.
+    reservados = sum(1 for d in servicos if d["linha"].reservado > 0)
+    nota_servicos_reservados = (
+        (f"e {reservados} {_plural(reservados, 'serviço reservado', 'serviços reservados')}",)
+        if reservados
+        else ()
+    )
+
+    def tem_saldo(d: dict) -> bool:
+        return not d.get("fora") and d["linha"].saldo_scpi > 0
+
+    if not materiais and servicos:
+        total = len(servicos)
+        return Balanco(
+            scpi=[
+                Indicador("Pedido", total, _plural(total, "serviço", "serviços")),
+                Indicador(
+                    "Já entrou",
+                    *_contado(
+                        sum(1 for d in servicos if d["linha"].item.ja_entrou > 0),
+                        total,
+                        "serviço",
+                        "serviços",
+                    ),
+                ),
+                Indicador(
+                    "Saldo a entregar",
+                    *_contado(
+                        sum(1 for d in servicos if tem_saldo(d)), total, "serviço", "serviços"
+                    ),
+                ),
+            ],
+            central=[
+                Indicador(
+                    "Reservado",
+                    reservados,
+                    _plural(reservados, "serviço", "serviços"),
+                    _nota_dos_abertos(abertos),
+                )
+            ]
+            if reservados
+            else None,
+        )
+
+    nota_servicos = ()
+    if servicos:
+        nota_servicos = (f"e {len(servicos)} {_plural(len(servicos), 'serviço', 'serviços')}",)
+    total = len(materiais)
+    quantidade_unica = total == 1 and materiais[0]["por_quantidade"]
+    por_quantidade = [d for d in materiais if d["por_quantidade"]]
+    tem_livre = any(_livre(d) for d in por_quantidade)
+    nota_livre = ("não aceita recebimento agora",) if tem_livre and not pode_receber else ()
+    # Saldo livre só em item com motivo de indisponibilidade: o topo diz por que não se recebe.
+    if not tem_livre and not pode_receber:
+        barrados = [
+            d
+            for d in por_quantidade
+            if not d.get("fora") and d["linha"].motivo and d["linha"].saldo_livre > 0
+        ]
+        if barrados:
+            nota_livre = ("nenhum item pode ser recebido agora: o motivo está em cada item",)
+        elif not por_quantidade:
+            # Só materiais por valor (`T`): o Central não os recebe, e o topo diz por quê.
+            nota_livre = ("controlados por valor: o Central não os recebe",)
+    nota_recebido = (f"última entrega {ultima_entrega:%d/%m}",) if ultima_entrega else ()
+    nota_reservado = _nota_dos_abertos(abertos) + nota_servicos_reservados
+
+    if quantidade_unica:
+        d = materiais[0]
+        item, linha = d["linha"].item, d["linha"]
+        fora = bool(d.get("fora"))
+        scpi = [
+            Indicador("Pedido", item.quantidade, item.unidade, nota_servicos),
+            Indicador("Já entrou", item.ja_entrou),
+            Indicador(
+                "Saldo a entregar",
+                None if fora else item.saldo_scpi,
+                notas=_nota_fora(d) if fora else (),
+            ),
+        ]
+        if fora:
+            livre = Indicador("Livre para receber", None, notas=_nota_fora(d))
+        else:
+            livre = Indicador(
+                "Livre para receber",
+                linha.saldo_livre if linha.motivo is None else 0,
+                "",
+                (f"Indisponível: {linha.motivo}",) if linha.motivo else nota_livre,
+                pode_receber,
+            )
+        central = [
+            Indicador("Recebido", d["resumo"].recebido_central, "", nota_recebido),
+            Indicador("Reservado", linha.reservado, "", nota_reservado),
+            livre,
+        ]
+        return Balanco(scpi=scpi, central=central)
+
+    def contar(grupo, teste, rotulo, notas=(), forte=False):
+        n = sum(1 for d in grupo if teste(d))
+        return Indicador(rotulo, *_contado(n, total, "item", "itens"), notas, forte)
+
+    scpi = [
+        Indicador("Pedido", total, _plural(total, "item", "itens"), nota_servicos),
+        contar(materiais, lambda d: d["linha"].item.ja_entrou > 0, "Já entrou"),
+        contar(materiais, tem_saldo, "Saldo a entregar"),
+    ]
+    # O item por valor não se recebe por quantidade (a tabela mostra traço): fica fora das
+    # contagens do Central, mas conta em M.
+    central = [
+        contar(
+            por_quantidade, lambda d: d["resumo"].recebido_central > 0, "Recebido", nota_recebido
+        ),
+        contar(por_quantidade, lambda d: d["linha"].reservado > 0, "Reservado", nota_reservado),
+        contar(por_quantidade, _livre, "Livre para receber", nota_livre, pode_receber),
+    ]
+    return Balanco(scpi=scpi, central=central if total else None)
 
 
 @dataclass(frozen=True)

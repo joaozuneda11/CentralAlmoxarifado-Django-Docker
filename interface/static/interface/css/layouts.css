@@ -120,7 +120,7 @@
 .app-conta-sair { gap: 6px; }
 .app-principal { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 20px; padding: var(--esp-1) var(--esp-4) var(--esp-8) var(--esp-2); }
 /* Barra do topo (como no protótipo do painel): o nome do sistema, a busca da página (bloco
-   `topo_busca`, só no painel) e o usuário com as iniciais. Presa no alto ao rolar. */
+   `topo_busca`, no painel e em Compras) e o usuário com as iniciais. Presa no alto ao rolar. */
 .app-topo {
   position: sticky; top: 0; z-index: 4; display: flex; align-items: center; gap: var(--esp-3);
   min-height: 72px; padding: 0 var(--esp-4) 0 var(--esp-2); background: var(--fundo);

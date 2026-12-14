@@ -75,9 +75,11 @@ def test_lista_busca_por_numero_fornecedor_e_codigo(client, pedido):
 
 def test_lista_mostra_o_estado_em_texto_e_filtra_os_abertos(client, pedido, logado):
     preparar(pedido, logado, {1: "5"})
-    texto = client.get(reverse("compras:pedidos")).text
-    assert "Disponível" in texto and 'class="mono"' in texto
-    assert _link(pedido) in client.get(reverse("compras:pedidos"), {"filtro": "aberto"}).text
+    for filtro in ("", "aberto"):
+        texto = client.get(reverse("compras:pedidos"), {"filtro": filtro}).text
+        assert _link(pedido) in texto and 'class="mono numero-pedido"' in texto
+        assert 'selo-ok">Com saldo</span>' in texto
+        assert "Recebimento aberto" in texto and "Disponível" not in texto
     assert _link(pedido) not in client.get(reverse("compras:pedidos"), {"filtro": "travados"}).text
 
 

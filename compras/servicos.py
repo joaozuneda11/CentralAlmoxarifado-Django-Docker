@@ -6,6 +6,7 @@ saldo livre, então duas pessoas nunca reservam o mesmo saldo. O reenvio igual n
 `requisicao_scpi`, `lancado_em`, `mensagem`, `via` e `visivel_desde`.
 """
 
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -80,8 +81,123 @@ def _quantidades(itens: dict[int, str]) -> dict[int, Decimal] | None:
     return lidas
 
 
+def itens_preservados_na_edicao(
+    recebimento: Recebimento, linhas: Iterable[consultas.LinhaSaldo]
+) -> dict[int, ItemRecebimento]:
+    """Os itens que o recebimento já tinha e que hoje não podem ser recebidos (`LinhaSaldo.motivo`:
+    serviço, material oculto ou fora do cadastro, sem saldo no SCPI...), {id do item → linha
+    gravada}. Foram preparados quando podiam; a edição os mantém como estão (mesma linha, mesma
+    quantidade, mesma reserva), sem validá-los por saldo nem aceitar outra quantidade: só o
+    cancelamento os retira. `linhas` vem de `consultas.saldos_do_pedido(pedido,
+    ignorar=recebimento.pk)`, o mesmo cálculo do formulário, para a tela e o serviço concordarem."""
+    indisponiveis = {linha.item_id for linha in linhas if linha.motivo is not None}
+    if not indisponiveis:
+        return {}
+    return {
+        i.item_id: i
+        for i in recebimento.itens.filter(item_id__in=indisponiveis).select_related("item")
+    }
+
+
+def _erros_do_item_preservado(
+    preservados: dict[int, ItemRecebimento], itens: dict[int, str]
+) -> list[regras.Erro]:
+    """O item preservado que veio no POST com outra quantidade (ou ilegível): recusado, nada muda
+    em silêncio."""
+    erros = []
+    for item_id, texto in itens.items():
+        gravado = preservados.get(item_id)
+        if gravado is None:
+            continue
+        valor, _ = interpretar_quantidade(texto, True)
+        if valor != gravado.quantidade:
+            erros.append(
+                regras.Erro(
+                    f"item-{item_id}",
+                    f"Item {gravado.item.item}: este item está indisponível e não pode mudar de "
+                    "quantidade; para retirá-lo, cancele o recebimento.",
+                    item_id,
+                )
+            )
+    return erros
+
+
+MENSAGEM_NF_E_DATA_COM_PRESERVADO = (
+    "Um item deste recebimento ficou indisponível; a NF e a data não mudam pela edição. "
+    "Para mudá-las, cancele o recebimento e prepare outro."
+)
+
+
+def _erros_de_nf_e_data_com_preservados(
+    recebimento: Recebimento, preservados: dict[int, ItemRecebimento], nf: str, data_recebimento
+) -> list[regras.Erro]:
+    """Com item preservado (gravado e hoje indisponível), a NF e a data não mudam pela edição: senão
+    a reserva de um item que o Central não receberia hoje seria reapresentada ao robô sob outra NF
+    ou data. A NF se compara normalizada, como a `chave_nf` (sem zeros à esquerda); a NF ilegível e
+    a data vazia já são erros da validação comum."""
+    if not preservados:
+        return []
+    erros = []
+    try:
+        if regras.nf_normalizada(nf) != recebimento.nf:
+            erros.append(regras.Erro("nf", MENSAGEM_NF_E_DATA_COM_PRESERVADO))
+    except ValueError:
+        pass
+    if data_recebimento is not None and data_recebimento != recebimento.data_recebimento:
+        erros.append(regras.Erro("data_recebimento", MENSAGEM_NF_E_DATA_COM_PRESERVADO))
+    return erros
+
+
+def _erros_de_estado_mudado(
+    recebimento: Recebimento,
+    preservados: dict[int, ItemRecebimento],
+    itens: dict[int, str],
+    edicao_marcada: bool,
+    preservados_mostrados: set[int],
+) -> list[regras.Erro]:
+    """O item gravado que mudou de lado entre a abertura da página e o envio, sem a pessoa tê-lo
+    marcado: recusado, para a edição nunca apagar nem manter o que ela não viu.
+
+    - mostrado sem campo (preservado) e hoje disponível, fora do POST: sem o campo ele seria
+      apagado; a pessoa precisa conferir a quantidade e salvar de novo;
+    - com a marca do formulário, hoje preservado mas oferecido como editável, e desmarcado: a
+      retirada pedida não pode ser feita (só o cancelamento retira um item indisponível)."""
+    erros = []
+    for gravado in recebimento.itens.select_related("item"):
+        item_id = gravado.item_id
+        if item_id in itens:
+            continue
+        numero = gravado.item.item
+        if item_id in preservados_mostrados and item_id not in preservados:
+            erros.append(
+                regras.Erro(
+                    f"item-{item_id}",
+                    f"Item {numero}: voltou a poder ser recebido desde que a página abriu; "
+                    "confira a quantidade e salve de novo.",
+                    item_id,
+                )
+            )
+        elif edicao_marcada and item_id in preservados and item_id not in preservados_mostrados:
+            erros.append(
+                regras.Erro(
+                    f"item-{item_id}",
+                    f"Item {numero}: ficou indisponível desde que a página abriu e não pode ser "
+                    "retirado pela edição; para retirá-lo, cancele o recebimento.",
+                    item_id,
+                )
+            )
+    return erros
+
+
 def _mesmo_conteudo(
-    recebimento: Recebimento, *, nf, data_recebimento, observacao, itens, pedido_id=None
+    recebimento: Recebimento,
+    *,
+    nf,
+    data_recebimento,
+    observacao,
+    itens,
+    pedido_id=None,
+    preservados=None,
 ) -> bool:
     try:
         nf_lida = regras.nf_normalizada(nf)
@@ -90,6 +206,8 @@ def _mesmo_conteudo(
     lidas = _quantidades(itens)
     if lidas is None:
         return False
+    for item_id, quantidade in (preservados or {}).items():
+        lidas.setdefault(item_id, quantidade)
     gravados = {i.item_id: i.quantidade for i in recebimento.itens.all()}
     return (
         recebimento.nf == nf_lida
@@ -112,8 +230,20 @@ def _nf_usada_por(pedido: PedidoCompra, nf: str, *, ignorar: int | None = None) 
     return primeiro.rotulo if primeiro else None
 
 
-def _validar(pedido, usuario_hoje, *, nf, data_recebimento, observacao, itens, ignorar=None):
-    linhas = consultas.saldos_do_pedido(pedido, ignorar=ignorar)
+def _validar(
+    pedido,
+    usuario_hoje,
+    *,
+    nf,
+    data_recebimento,
+    observacao,
+    itens,
+    ignorar=None,
+    itens_preservados=0,
+    linhas=None,
+):
+    if linhas is None:
+        linhas = consultas.saldos_do_pedido(pedido, ignorar=ignorar)
     estado = consultas.estado_do_pedido(pedido, linhas)
     erros = regras.validar_recebimento(
         nf=nf,
@@ -124,6 +254,7 @@ def _validar(pedido, usuario_hoje, *, nf, data_recebimento, observacao, itens, i
         linhas={linha.item_id: linha for linha in linhas},
         nf_usada_por=_nf_usada_por(pedido, nf, ignorar=ignorar),
         recusa_do_pedido=consultas.recusa_do_pedido(estado),
+        itens_preservados=itens_preservados,
     )
     if len((observacao or "").strip()) > Recebimento._meta.get_field("observacao").max_length:
         erros.append(regras.Erro("observacao", "A observação passa de 500 caracteres."))
@@ -252,8 +383,14 @@ def editar_recebimento(
     observacao: str = "",
     itens: dict[int, str],
     hoje: date | None = None,
+    edicao_marcada: bool = False,
+    preservados_mostrados: Iterable[int] = (),
 ) -> Resposta:
-    """Edita um recebimento ainda sem tentativa do robô: recria os itens e soma 1 na versão."""
+    """Edita um recebimento ainda sem tentativa do robô: recria os itens e soma 1 na versão.
+
+    `edicao_marcada` e `preservados_mostrados` vêm do formulário de edição (o POST que traz as
+    marcas do que a página mostrou): confrontam o que ele mostrou com o estado de agora (veja
+    `_erros_de_estado_mudado`). Sem a marca (chamada direta), só vale o estado de agora."""
     hoje = hoje or timezone.localdate()
     with transaction.atomic():
         travados = _travar_recebimento(recebimento_id)
@@ -270,6 +407,8 @@ def editar_recebimento(
                 recebimento=recebimento,
                 motivo="estado",
             )
+        linhas = consultas.saldos_do_pedido(pedido, ignorar=recebimento.pk)
+        gravados = itens_preservados_na_edicao(recebimento, linhas)
         if versao != recebimento.versao:
             if _mesmo_conteudo(
                 recebimento,
@@ -277,6 +416,7 @@ def editar_recebimento(
                 data_recebimento=data_recebimento,
                 observacao=observacao,
                 itens=itens,
+                preservados={k: g.quantidade for k, g in gravados.items()},
             ):
                 return Resposta(
                     True,
@@ -286,14 +426,25 @@ def editar_recebimento(
                 )
             return Resposta(False, MENSAGEM_VERSAO, recebimento=recebimento, motivo="versao")
 
+        # O item gravado que hoje está indisponível fica fora da validação de saldo e de
+        # disponibilidade (já reservava e o `motivo` o recusaria): só conta para o "ao menos um
+        # item". O indisponível que não estava gravado segue recusado pelo motivo.
+        a_gravar = {k: v for k, v in itens.items() if k not in gravados}
         erros = _validar(
             pedido,
             hoje,
             nf=nf,
             data_recebimento=data_recebimento,
             observacao=observacao,
-            itens=itens,
+            itens=a_gravar,
             ignorar=recebimento.pk,
+            itens_preservados=len(gravados),
+            linhas=linhas,
+        )
+        erros += _erros_do_item_preservado(gravados, itens)
+        erros += _erros_de_nf_e_data_com_preservados(recebimento, gravados, nf, data_recebimento)
+        erros += _erros_de_estado_mudado(
+            recebimento, gravados, itens, edicao_marcada, set(preservados_mostrados)
         )
         if erros:
             return Resposta(False, erros=erros, recebimento=recebimento, motivo="erros")
@@ -338,8 +489,8 @@ def editar_recebimento(
             usada = _nf_usada_por(pedido, nf, ignorar=recebimento.pk) or "outro recebimento"
             texto = f"A NF {numero_nf} deste fornecedor já está no recebimento {usada}."
             return Resposta(False, erros=[regras.Erro("nf", texto)], motivo="erros")
-        recebimento.itens.all().delete()
-        _gravar_itens(recebimento, itens)
+        recebimento.itens.exclude(item_id__in=gravados).delete()
+        _gravar_itens(recebimento, a_gravar)
     return Resposta(True, f"{recebimento.rotulo} salvo.", recebimento=recebimento)
 
 

@@ -17,9 +17,17 @@ termo nem o exercício (SC-002).
 
 ## O que cada filtro mostra
 
+Antes de buscar, contar ou paginar, a lista exclui somente os pedidos compostos exclusivamente
+por serviços (CADPRO iniciado por `800.`) **sem pendência**. O pedido só de serviços com trava
+aberta (`TravaPedido` sem `destravada_em`) ou com recebimento aberto (`PREPARADO`, `ERRO`,
+`EM_LANCAMENTO`, `VERIFICAR`) não é excluído: entra em todo filtro que o alcançaria (Com recebimento aberto; Travados; Todos; e Com saldo, pelo
+recebimento aberto ou, com a trava, por um serviço `Q` com saldo, porque a conta de "Com saldo" é a da
+coluna Situação e não tira o serviço), para a pendência continuar achável e resolvível. Pedidos mistos continuam na lista em todos os filtros aplicáveis, inclusive
+“Todos”.
+
 | Filtro | Rótulo | Pedidos |
 |---|---|---|
-| `""` | Com saldo | a consulta de hoje, sem mudança (SC-006): presente com item `Q` disponível, ou com recebimento aberto |
+| `""` | Com saldo | a consulta de hoje, sem mudança (SC-006): presente com item `Q` com saldo, cadastrado e visível (o serviço `800.` conta, como na coluna Situação), ou com recebimento aberto |
 | `aberto` | Com recebimento aberto | recebimento `PREPARADO`, `ERRO`, `EM_LANCAMENTO` ou `VERIFICAR`, em qualquer situação |
 | `travados` | Travados | trava aberta, em qualquer situação |
 | `concluidos` | Concluídos | situação `concluido` ou `concluido_deduzido` |

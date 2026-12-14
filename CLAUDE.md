@@ -8,9 +8,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
   uma sequência de buscas ou leituras de arquivos: `find_symbol` ou `get_symbols_overview` para
   localizar implementações, e `find_referencing_symbols` para ver quem depende de um símbolo e o
   impacto de uma mudança.
-- Se as ferramentas `mcp__serena__*` não estiverem na lista, descubra-as com o `ToolSearch`
-  (`select:mcp__serena__get_symbols_overview,mcp__serena__find_symbol,` e
-  `mcp__serena__find_referencing_symbols`) antes de concluir que o Serena está indisponível.
+- O Serena se usa pelo REPL: `mcp__serena__initial_instructions` uma vez por sessão (dá o session id)
+  e depois `mcp__serena__serena_repl` (`s.lsp.find_symbol`, `s.lsp.get_symbols_overview`,
+  `s.lsp.find_referencing_symbols`; `s.info("lsp", "edit")` mostra as assinaturas). Se essas
+  ferramentas não estiverem na lista, descubra-as com o `ToolSearch`
+  (`select:mcp__serena__initial_instructions,mcp__serena__serena_repl`) antes de concluir que o
+  Serena está indisponível.
 - Read, Grep e Bash são o complemento: templates, `{% url %}`, referências dinâmicas, JS, CSS,
   configurações e o que o LSP não cobre. Tarefa sem código Python (documentação, template,
   estilo) não precisa do Serena.
@@ -1127,9 +1130,11 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
   executável, os hooks (que checam `command -v serena-hooks` antes de chamá-lo) saem calados, sem
   erro e sem decidir nada. Isso não instala o Serena nem disponibiliza o servidor MCP: na nuvem, o
   `.claude/setup-nuvem.sh` não os instala e a sessão segue só com as ferramentas nativas.
-- O projeto usa a interface `tools` (`agent_interface: tools` em `.serena/project.yml`, versionado;
-  o cache e o `project.local.yml` não): cada operação é uma ferramenta MCP, `mcp__serena__<nome>`. A
-  preferência global do Serena continua REPL, e a do projeto a vence quando o projeto é ativado na
+- O projeto usa a interface REPL (`agent_interface: REPL` em `.serena/project.yml`, versionado; o
+  cache e o `project.local.yml` não): todas as operações passam pela ferramenta
+  `mcp__serena__serena_repl`, a mesma que os papéis do agent-kit (subagentes) liberam e que o hook
+  `serena-readonly.py` deles confere nos papéis só de leitura. Com a interface `tools`, os subagentes
+  ficavam sem o Serena. A interface do projeto vence a global quando o projeto é ativado na
   partida do servidor, como faz o `--project-from-cwd`. A interface é escolhida nessa partida: depois
   de mudar o `project.yml`, reinicie o servidor (`/mcp`, reconectar) ou abra uma sessão nova. O
   projeto já nasce ativo, então o aviso do hook de início de sessão, que fala em `activate_project`,
@@ -1142,9 +1147,9 @@ django-axes (exige o `request`): use `force_login` ou o POST no formulário de e
 - O LSP não enxerga `reverse`, `apps.get_model`, filtros do ORM escritos em texto (`status__in`,
   `atendimento__linhas`), campos dos formulários HTMX, templates, JS e CSS: depois de achar o
   símbolo, confira esses pontos com grep.
-- Edição: a interface também expõe ferramentas de edição (`replace_symbol_body`,
-  `insert_after_symbol`, `insert_before_symbol`, `replace_content`, `rename_symbol`,
-  `safe_delete_symbol` e as de memória). Fora do modo Plan, renomeie com `rename_symbol` depois de
+- Edição: o REPL também expõe a edição (`s.edit`: `replace_symbol_body`, `insert_after_symbol`,
+  `insert_before_symbol`, `replace_content`, `rename_symbol`, `safe_delete_symbol`), as memórias e
+  um shell (`s.shell`, que não se usa: comandos vão pelo Bash). Fora do modo Plan, renomeie com `rename_symbol` depois de
   ver as referências. O modo Plan é só para leitura e planejamento: nenhuma edição, do Serena ou
   nativa (o que o Plan faz com as ferramentas de edição do Serena não foi testado).
 - O Serena não valida nada. A verdade sobre o código são `pytest`, `ruff`, `makemigrations --check`
