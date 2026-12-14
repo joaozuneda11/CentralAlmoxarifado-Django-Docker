@@ -677,6 +677,22 @@ html.sem-has.teclado-aberto.js[data-gaveta] .carrinho-barra { display: none; }
   .linha-tempo-evento { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 }
 
+/* Tabela empilhada: até 640px cada linha vira um bloco de duas colunas, com o rótulo (`data-rotulo`) de
+   cada valor em cima dele; o cabeçalho fica só para o leitor de tela. A célula `col-larga` ocupa a linha
+   toda. Continua dentro de `tabela-rolagem`. */
+.tabela-empilhada .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .tabela-empilhada { min-width: 0; }
+  .tabela-empilhada thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .tabela-empilhada, .tabela-empilhada tbody { display: block; }
+  .tabela-empilhada tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--esp-1) var(--esp-2); padding: var(--esp-2) 0; border-bottom: 1px solid var(--borda); }
+  .tabela-empilhada tr:last-child { border-bottom: 0; }
+  .tabela-empilhada td { display: block; padding: 0; border: 0; text-align: left; }
+  .tabela-empilhada td::before { content: attr(data-rotulo); display: block; font-size: 12.5px; color: var(--texto-suave); }
+  .tabela-empilhada .col-larga { grid-column: 1 / -1; }
+  .tabela-empilhada .num { text-align: left; white-space: normal; }
+}
+
 /* Ações de formulário */
 .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2); }
 /* Ação em dois passos (`details.acao-recolhida`): o `summary` é um botão (em geral `botao botao-texto

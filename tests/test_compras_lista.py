@@ -117,6 +117,45 @@ def test_ausente_com_recebimento_aberto_continua_no_padrao(client, logado):
     assert _link(pedido) in _listar(client, filtro="aberto")
 
 
+def test_lista_exclui_apenas_pedidos_exclusivamente_de_servicos(client, logado):
+    material = pedido_padrao()
+    servico = {"item": 1, "codigo": "800.009.185", "controle": "T", "quantidade": "1"}
+    so_servico = importar_pedido([servico], numped=numped(601))
+    misto = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "5"},
+            {"item": 2, "codigo": "800.004.002", "quantidade": "1"},
+        ],
+        numped=numped(602),
+    )
+    preparar(misto, logado, {1: "1"})
+    for filtro in ("", "todos", "outras", "aberto"):
+        texto = _listar(client, filtro=filtro)
+        assert _link(so_servico) not in texto
+        if filtro != "outras":
+            assert _link(misto) in texto
+        if filtro in ("", "todos"):
+            assert _link(material) in texto
+    for termo in (A, "800.004.002"):
+        assert _link(misto) in _listar(client, filtro="todos", exercicio="todos", q=termo)
+    assert "Ver em Todos" not in _listar(client, filtro="concluidos", q="601")
+    assert "Ver em Todos" in _listar(client, filtro="concluidos", q="602")
+
+
+def test_servico_em_segundo_plano_no_detalhe_e_no_recebimento(client, logado):
+    misto = importar_pedido(
+        [
+            {"item": 1, "codigo": "800.004.002", "quantidade": "1", "controle": "T"},
+            {"item": 2, "codigo": A, "quantidade": "5"},
+        ]
+    )
+    for url in (_link(misto), reverse("compras:receber", args=[misto.pk])):
+        texto = client.get(url).text
+        assert texto.count('<tr class="texto-secundario texto-pequeno">') == 1
+        assert 'Serviço · <span class="mono">800.004.002</span>' in texto
+        assert texto.index(f'<span class="mono">{A}</span>') < texto.index("Serviço ·")
+
+
 def test_outras_traz_a_nao_confirmada_e_anulados_fica_vazio_com_o_aviso(client, logado):
     pedido = importar_pedido([{"item": 1, "codigo": C, "quantidade": "10"}], numped=numped(600))
     lancar(preparar(pedido, logado, {1: "4"}))

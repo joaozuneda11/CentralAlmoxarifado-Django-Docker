@@ -2,7 +2,8 @@
 {% comment %}
 Layout da área do almoxarifado (login obrigatório): barra lateral (`_menu.html`) e, ao lado, a barra
 do topo (`app-topo`: o nome do sistema, a busca da página no bloco `topo_busca` e o usuário) e a área
-de trabalho com o cabeçalho da página (rotulo, heading, sub, tools), mensagens e o bloco page. Até
+de trabalho com o cabeçalho da página (rotulo, heading, sub, tools; o bloco `cabecalho` o troca
+inteiro), mensagens e o bloco page. Até
 1286px a barra lateral vira o cabeçalho com o botão de menu, e a barra do topo só aparece com a busca.
 {% endcomment %}
 {% load interface_extras %}
@@ -13,16 +14,17 @@ de trabalho com o cabeçalho da página (rotulo, heading, sub, tools), mensagens
   {% include "interface/_menu.html" %}
   <div class="app-coluna">
     {% with nome=user.get_full_name|default:user.username %}
-    <div class="app-topo">
+    <header class="app-topo">
       <p class="app-topo-nome">Central Almoxarifado</p>
       <div class="app-topo-busca">{% block topo_busca %}{% endblock %}</div>
       <div class="app-topo-usuario">
         <p class="app-topo-dados"><span class="app-topo-nome-usuario">{{ nome }}</span><span class="mono">{{ user.username }}</span></p>
         <p class="app-topo-avatar" aria-hidden="true">{% with letras=nome|iniciais %}{% if letras %}{{ letras }}{% else %}{% include "interface/_icone.html" with nome="usuario" %}{% endif %}{% endwith %}</p>
       </div>
-    </div>
+    </header>
     {% endwith %}
     <main class="app-principal" id="main">
+      {% block cabecalho %}
       <header class="pagina-cabecalho">
         <div>
           {% block voltar %}<a class="link-voltar" href="{% url 'pedidos:painel' %}">{% include "interface/_icone.html" with nome="seta-esquerda" %}Voltar ao painel</a>{% endblock %}
@@ -32,6 +34,7 @@ de trabalho com o cabeçalho da página (rotulo, heading, sub, tools), mensagens
         </div>
         <div class="pagina-acoes">{% block tools %}{% endblock %}</div>
       </header>
+      {% endblock %}
       {% include "interface/_mensagens.html" %}
       {% block page %}{% endblock %}
     </main>

@@ -4,32 +4,102 @@ Rota `compras:pedido` (`/painel/compras/pedidos/<pk>/`), `GET`, permissão `cont
 Abre o pedido em **qualquer situação** e de qualquer exercício (FR-013). O botão de receber só aparece
 onde a spec 014 já o oferece; a rota `compras:receber` recusa o pedido de outro exercício (teste novo).
 
-## Cabeçalho
+## Topo (redesenho de 2026-12-14)
 
-- número, fornecedor, exercício;
-- a situação e a origem (contrato da lista); no pedido misto, o sufixo "quanto aos itens por
-  quantidade";
-- "Posição do SCPI de dd/mm/aaaa hh:mm" (a última importação aceita do exercício) e, se o pedido está
-  ausente, "Ausente do relatório desde dd/mm/aaaa".
+O topo responde à pergunta do estado sem rolar. É um bloco tonal (`pedido-topo`) com o único `h1` da
+página; o cabeçalho padrão do layout (`pagina-cabecalho`) não aparece, só o "Voltar aos pedidos".
+
+- **Identidade**: o rótulo "Pedido de compra" e o número em mono, grande, no `h1`; ao lado do número os
+  selos da situação (`_situacao.html`, com o sufixo do pedido misto) e da disponibilidade
+  (`_estado.html`); abaixo, o fornecedor (código em mono e nome).
+- **Canto direito**: "Pedido de dd/mm/aaaa" e "Exercício aaaa" e, se o pedido está ausente, "Ausente do
+  relatório desde dd/mm/aaaa"; embaixo, "Receber total" e "Receber parcial" quando `pode_receber`.
+  A posição do SCPI não fica aqui: vai no grupo No SCPI.
+- **Resposta do estado** (um bloco, título em destaque), na ordem:
+  - travado: `aviso-erro`, título "Este pedido não aceita recebimento: {recusa}.", cada trava aberta
+    ("{motivo} desde dd/mm/aaaa hh:mm. {detalhe}") e o destravamento (abaixo);
+  - concluído (situação de conclusão): `aviso-ok`, título "Tudo o que foi pedido entrou." com "Última
+    entrega em dd/mm/aaaa." quando houver entrega, e a frase "Este pedido não aceita recebimento:
+    {recusa}." quando houver recusa;
+  - outra recusa (ausente, outro exercício, sem saldo…): `aviso-atencao`, título "Este pedido não aceita
+    recebimento: {recusa}.";
+  - só serviços (nenhum material): `aviso-info`, "Só serviços: não há material para receber pelo
+    Central.";
+  - disponível: nenhum bloco (os botões respondem).
+  - "Precisa de conferência" continua como aviso à parte, com o texto de hoje.
+- **Destravar** (no bloco do travado): para quem tem `contas.operar_automacoes`, um "Destravar…"
+  recolhido (`details`) com o campo "Motivo do destravamento" (obrigatório, até 300) que posta em
+  `automacoes:destravar_pedido` com `origem=pedido`; com essa origem, a view volta ao detalhe do pedido
+  (sem ela, à aba Entradas, como hoje). Quem não tem a permissão lê "Quem destrava é a Gestão." e
+  nenhum formulário. A permissão da rota e o serviço `destravar_pedido` não mudam.
+- **Balanço**: dois grupos lado a lado (um embaixo do outro até 1024px), "No SCPI · posição de dd/mm
+  hh:mm" (a última importação aceita do exercício; "—" sem importação) em neutro e "No Central" em azul
+  tonal, três indicadores cada, rótulos fixos:
+
+  | Grupo | Indicador | Com 1 material | Com 2 ou mais materiais |
+  |---|---|---|---|
+  | SCPI | Pedido | quantidade e unidade | "M itens" |
+  | SCPI | Já entrou | quantidade | "N de M itens" com `ja_entrou` > 0 |
+  | SCPI | Saldo a entregar | `saldo_scpi` | "N de M itens" com saldo do SCPI > 0 |
+  | Central | Recebido | recebido pelo Central | "N de M itens" com recebido > 0 |
+  | Central | Reservado | reservado | "N de M itens" com reservado > 0 |
+  | Central | Livre para receber | saldo livre | "N de M itens" com saldo livre > 0 |
+
+  M conta só os materiais (serviço é o código `800.`); "e K serviços" vai de nota em Pedido. Notas:
+  Recebido, "última entrega dd/mm" (a mais recente das Entregas); Reservado, o rótulo e o estado do
+  único recebimento aberto ou "K recebimentos abertos" com os de erro e em verificação; Livre para
+  receber, "não aceita recebimento agora" quando há saldo livre e não `pode_receber`. "Livre para
+  receber" fica em azul cheio só com `pode_receber`. O modo quantidade exige o único material por
+  quantidade (`Q`); com o único material por valor, a contagem. Só com serviços: o SCPI conta
+  serviços ("N serviços", "N de M serviços") e o grupo Central não aparece.
+
+  **Item ausente no balanço** (o 07.13 filtrado tira o item quando o saldo zera): os números guardados
+  são da última posição, não da de hoje. O item ausente conta em M e em Pedido e Já entrou, mas não em
+  Saldo a entregar nem em Livre para receber; no modo quantidade, esses dois mostram "—" com a nota
+  "ausente do relatório desde dd/mm". Com o pedido inteiro ausente, o grupo diz "No SCPI · última
+  posição de dd/mm" (a data da última posição do pedido), não a da última importação. "Livre para
+  receber" conta só o item sem motivo de indisponibilidade (o mesmo que a tabela destaca).
 
 ## Itens (FR-007)
 
-Uma linha por `ItemPedidoCompra`, na ordem do número do item.
+Uma linha por material, na ordem e numeração original do SCPI. Os serviços (código `800.`) ficam num
+`details` "Serviços (K) · só no SCPI, não se recebem pelo Central" depois dos materiais, aberto quando
+não há material; cada serviço numa linha `texto-secundario texto-pequeno` com "Serviço · " e as
+colunas Pedido, Já entrou e Saldo. O serviço ausente continua na lista e em K, com a nota "Item ausente do
+relatório desde dd/mm/aaaa; os números são os da última posição", como o material ausente.
 
-| Coluna | Fonte | Nota |
-|---|---|---|
-| Material | código (mono) e nome do cadastro | o código comprado nunca é trocado pelo canônico; original oculto sem nome |
-| Pedido | `quantidade` | com a unidade |
-| Anulado | `anulado` | |
-| Subpedido | `pedida` | |
-| Já entrou (SCPI) | `ja_entrou` | com a data da posição do item |
-| Recebido pelo Central | soma dos `ItemRecebimento` de recebimentos `LANCADO` (FR-008) | cancelado soma 0 |
-| Última entrada | `ResumoItem.ultima_entrada` (R8) | traço se nenhuma |
-| Saldo SCPI, reservado, saldo livre | `consultas.saldos_do_pedido`, como hoje | |
-| Estoque atual | R7 | "12 · UN em dd/mm" com o código consultado quando difere do comprado ("pelo 006.011.021"); "Estoque indisponível"; zero com posição aparece "0" |
-| Situação do item | disponível ou o motivo, como hoje | o item ausente diz "Item ausente do relatório", com a última posição e a data |
+As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados e `th scope="colgroup"`):
 
-Itens `T` aparecem com os valores do SCPI e sem as colunas de quantidade recebida.
+| Grupo | Coluna | Fonte | Nota |
+|---|---|---|---|
+| — | Item | número do item | mono |
+| — | Material | código (mono) e nome do cadastro | o código comprado nunca é trocado; original oculto sem nome; notas embaixo: "Controle por valor", o motivo da indisponibilidade (aviso âmbar), "Item ausente do relatório desde dd/mm/aaaa; os números são os da última posição, de dd/mm/aaaa" |
+| No SCPI | Pedido | `quantidade` e unidade | notas "N anulados" e "subpedido N" quando diferentes de zero |
+| No SCPI | Já entrou | `ja_entrou` | "posição de dd/mm/aaaa" do item |
+| No SCPI | Saldo | `saldo_scpi` | |
+| No SCPI | Estoque atual | R7 | "12 · UN em dd/mm", "pelo 006.011.021", "Estoque indisponível" |
+| No Central | Recebido | `recebido_central` (FR-008) | traço no item por valor |
+| No Central | Última entrega | `ResumoItem.ultima_entrada` | traço se nenhuma |
+| No Central | Reservado | `reservado` | |
+| No Central | Saldo livre | `saldo_livre` em `<strong>` | destacado quando `pode_receber`; traço no item por valor |
+
+"Disponível" deixa de aparecer por linha (o estado do pedido responde); "Precisa de conferência" no
+item vira nota do material. Até 1024px cada item é um bloco com o material em cima e dois sub-blocos,
+No SCPI e No Central, com o rótulo de cada valor (`data-rotulo`).
+
+## Recebimentos e o que veio de fora
+
+Abaixo dos itens, lado a lado (um embaixo do outro até 1024px), só quando houver:
+
+- **Central · Recebimentos em andamento**: os recebimentos que não estão `LANCADO` nem `CANCELADO`
+  (preparado, com erro, em lançamento, em verificação), com o link `RC-…`, o selo (`_status.html`), a NF,
+  a data e quem preparou; os cancelados num `details` "Cancelados (K)". O lançado não aparece aqui: está
+  em Entregas, com o link.
+- **SCPI · O que o SCPI tem e o Central não**: as entradas feitas direto no SCPI (requisição, data,
+  códigos e quantidades; "Reserva o saldo até uma importação de pedidos a refletir." só na que reserva,
+  nunca na `sem_reserva`) e as diferenças para o SCPI (FR-012, abaixo).
+
+Com o pedido concluído, Entregas vem antes de Itens.
 
 ## Entregas (FR-010, FR-011)
 
@@ -40,7 +110,7 @@ requisição.
 | Coluna | Central | Fora do Central |
 |---|---|---|
 | Data | `data_recebimento` | `DATAE` |
-| Origem | "Central" com o link do `RC-…` | "Fora do Central" e o número da requisição |
+| Origem | etiqueta "Central" e o link do `RC-…` | etiqueta "SCPI", "Fora do Central" e o número da requisição |
 | NF | a NF | a NF da requisição; vazia → "Sem NF" |
 | Materiais | código, unidade, quantidade, item | idem; o código em mais de um item vira "Item do pedido não identificado (itens 1 e 3)" |
 
@@ -49,7 +119,7 @@ Sem nenhuma: "Nenhuma entrega identificada no Central." O recebimento cancelado 
 
 ## Diferenças para o SCPI (FR-012)
 
-Abaixo de Entregas, só quando houver:
+No cartão do SCPI, só quando houver:
 - por item, sem ambiguidade: "Quantidade no SCPI sem entrega identificada no Central: 40 UN (item 2)";
 - com entrada ambígua: só o total do código e da unidade, se as unidades dos itens forem iguais **e** a unidade da entrada externa for conhecida e igual a elas; senão, nenhuma diferença para esse código;
 - entregas acima do "Já entrou": "As entregas identificadas passam do 'Já entrou' da posição de dd/mm
@@ -59,4 +129,4 @@ Nenhuma diferença vira linha de Entregas, NF ou data.
 
 ## O que continua igual
 
-Recebimentos do pedido (com os estados), travas abertas, entradas de fora, o botão de receber e a recusa.
+A linha do tempo (estrutura, `data-evento`, "Ver eventos anteriores"), o botão de receber e o texto da recusa.

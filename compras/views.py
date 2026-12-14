@@ -28,6 +28,7 @@ from compras.models import (
     Recebimento,
     TravaPedido,
 )
+from pedidos.models import ExecucaoRobo
 from pedidos.regras import norm_u, qtd_br
 
 POR_PAGINA = 50
@@ -88,7 +89,12 @@ def _exercicio(valor: str | None, atual: int) -> int | None:
 def _consulta_base(exercicio: int | None, busca: str):
     abertos = Recebimento.objects.filter(pedido=OuterRef("pk"), status__in=ABERTOS)
     travas = TravaPedido.objects.filter(pedido=OuterRef("pk"), destravada_em__isnull=True)
-    consulta = PedidoCompra.objects.select_related("atualizado_por")
+    # Os mistos continuam na lista, mesmo quando a busca encontra apenas o serviço.
+    itens = ItemPedidoCompra.objects.filter(pedido=OuterRef("pk"))
+    materiais = itens.exclude(codigo__startswith=regras.PREFIXO_SERVICO)
+    consulta = PedidoCompra.objects.select_related("atualizado_por").filter(
+        Exists(materiais) | ~Exists(itens)
+    )
     if exercicio is not None:
         consulta = consulta.filter(exercicio=exercicio)
     consulta = consulta.annotate(tem_aberto=Exists(abertos), tem_trava=Exists(travas))
@@ -251,14 +257,65 @@ def pedido(request, pk):
     eventos, proximo = consultas.eventos_do_pedido(pedido)
     ultima_importacao = consultas.ultima_importacao_pedidos(pedido.exercicio)
     # A data dos números de cada item: a última importação (presente) ou a última antes do sumiço.
+    # Com o pedido inteiro ausente, os números de todos os itens são os da última posição do pedido.
     posicoes = consultas.posicoes_antes(pedido.exercicio, ausentes_em)
+    pedido_ausente = pedido.ausente_desde_id is not None
+    ausente_do_pedido_em = ausentes_em.get(pedido.ausente_desde_id)
+    # A última posição do pedido ausente é a importação que o trouxe pela última vez: quem some só
+    # ganha `ausente_desde`, e o `atualizado_por` fica na última em que ele veio.
+    posicao_do_pedido = None
+    if pedido_ausente:
+        posicao_do_pedido = (
+            pedido.atualizado_por.inicio
+            if pedido.atualizado_por_id
+            else posicoes.get(pedido.ausente_desde_id)
+        )
     for dados in itens:
         sumiu = dados["item"].ausente_desde_id
         dados["ausente_em"] = ausentes_em.get(sumiu)
-        if sumiu is None:
-            dados["posicao_em"] = ultima_importacao.inicio if ultima_importacao else None
-        else:
+        if sumiu is not None:
             dados["posicao_em"] = posicoes.get(sumiu)
+        elif pedido_ausente:
+            dados["posicao_em"] = posicao_do_pedido
+        else:
+            dados["posicao_em"] = ultima_importacao.inicio if ultima_importacao else None
+        # No balanço, o item (ou o pedido) fora do relatório vale pela última posição: não conta
+        # no saldo a entregar nem no livre para receber.
+        dados["fora"] = sumiu is not None or pedido_ausente
+        dados["fora_desde"] = dados["ausente_em"] or ausente_do_pedido_em
+    # Os materiais na ordem do SCPI e os serviços (código `800.`) à parte: só no SCPI. O serviço
+    # ausente continua na lista e em K, com a nota de ausente, como o material.
+    materiais = [d for d in itens if not d["linha"].eh_servico]
+    servicos_do_pedido = [d for d in itens if d["linha"].eh_servico]
+    so_servicos = not materiais and bool(servicos_do_pedido)
+    todos_recebimentos = list(pedido.recebimentos.select_related("preparado_por"))
+    abertos = [r for r in todos_recebimentos if r.status in ABERTOS]
+    cancelados = [r for r in todos_recebimentos if r.status == Recebimento.Status.CANCELADO]
+    ultima_entrega = montagem.entregas[0].data if montagem.entregas else None
+    pode_receber = estado in ("disponivel", "precisa_conferencia") and any(
+        linha.motivo is None and linha.saldo_livre > 0 for linha in linhas
+    )
+    recusa = consultas.recusa_do_pedido(estado)
+    travas = consultas.travas_abertas(pedido)
+    # A resposta do estado, num bloco só: a trava aberta vence tudo (mesmo com o pedido ausente).
+    if travas:
+        resposta = "travado"
+    elif situacao_pedido.no_filtro(situacao, "concluidos"):
+        resposta = "concluido"
+    elif recusa:
+        resposta = "atencao"
+    elif so_servicos:
+        resposta = "servicos"
+    else:
+        resposta = None
+    # As diferenças para o SCPI são dos materiais: o serviço nunca entra pelo Central.
+    diferencas_item = [d for d in materiais if d["resumo"].diferenca_scpi]
+    diferencas_codigo = [
+        c
+        for c in montagem.diferencas_codigo
+        if c.diferenca and not c.codigo.startswith(regras.PREFIXO_SERVICO)
+    ]
+    entradas_fora = list(pedido.entradas_fora_do_central.select_related("requisicao"))
     return render(
         request,
         "compras/pedido.html",
@@ -266,26 +323,34 @@ def pedido(request, pk):
             "pedido": pedido,
             "linhas": linhas,
             "itens": itens,
+            "materiais": materiais,
+            "servicos": servicos_do_pedido,
             "estado": estado,
             "estado_texto": consultas.ESTADOS[estado],
             "situacao": situacao,
             "ausente_em": ausentes_em.get(pedido.ausente_desde_id),
             "entregas": montagem.entregas,
-            "diferencas_codigo": montagem.diferencas_codigo,
-            "com_diferenca": any(
-                d["resumo"].diferenca_scpi for d in itens if d["resumo"].diferenca_scpi
-            )
-            or any(d.diferenca for d in montagem.diferencas_codigo),
-            "recusa": consultas.recusa_do_pedido(estado),
-            "recebimentos": pedido.recebimentos.select_related("preparado_por"),
-            "travas": consultas.travas_abertas(pedido),
-            "entradas_fora": pedido.entradas_fora_do_central.select_related("requisicao"),
+            "ultima_entrega": ultima_entrega,
+            "diferencas_item": diferencas_item,
+            "diferencas_codigo": diferencas_codigo,
+            "com_diferenca": bool(diferencas_item or diferencas_codigo),
+            "recusa": recusa,
+            "resposta": resposta,
+            "balanco": consultas.balanco_do_pedido(itens, abertos, ultima_entrega, pode_receber),
+            "posicao_do_pedido": posicao_do_pedido,
+            "recebimentos_abertos": abertos,
+            "recebimentos_cancelados": cancelados,
+            "travas": travas,
+            "robo_rodando": bool(travas)
+            and request.user.has_perm("contas.operar_automacoes")
+            and ExecucaoRobo.em_andamento().exists(),
+            "entradas_fora": entradas_fora,
             "ultima_importacao": ultima_importacao,
             "eventos": eventos,
             "cursor": historico.cursor(proximo) if proximo else None,
             "inicio_historico": consultas.inicio_do_historico(),
-            "pode_receber": estado in ("disponivel", "precisa_conferencia")
-            and any(linha.motivo is None and linha.saldo_livre > 0 for linha in linhas),
+            "pode_receber": pode_receber,
+            "concluido": resposta == "concluido",
         },
     )
 

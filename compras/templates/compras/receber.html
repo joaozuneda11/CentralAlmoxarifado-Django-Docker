@@ -76,11 +76,11 @@
             </tr>
           </thead>
           <tbody>
-            {% for l in linhas %}
-            <tr>
+            {% for l in linhas|dictsort:"eh_servico" %}
+            <tr{% if l.eh_servico %} class="texto-secundario texto-pequeno"{% endif %}>
               <td class="celula-marca">{% if l.motivo %}—{% else %}<label><input type="checkbox" id="marcar-{{ l.item_id }}" name="marcar-{{ l.item_id }}" value="1" aria-label="Receber o item {{ l.numero }}"{% if l.item_id in formulario.marcados %} checked{% endif %}{% if l.item_id in total_sugerido %} data-sugerido="1"{% endif %}></label>{% endif %}</td>
               <td class="mono">{{ l.numero }}</td>
-              <td><span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
+              <td>{% if l.eh_servico %}Serviço · {% endif %}<span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
               <td>{{ l.saldo_livre|quantidade }} {{ l.item.unidade }}</td>
               <td>
                 {% if not l.motivo %}

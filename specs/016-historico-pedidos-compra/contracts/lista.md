@@ -17,6 +17,10 @@ termo nem o exercício (SC-002).
 
 ## O que cada filtro mostra
 
+Antes de buscar, contar ou paginar, a lista exclui somente os pedidos compostos exclusivamente
+por serviços (CADPRO iniciado por `800.`). Pedidos mistos continuam na lista em todos os filtros
+aplicáveis, inclusive “Todos”.
+
 | Filtro | Rótulo | Pedidos |
 |---|---|---|
 | `""` | Com saldo | a consulta de hoje, sem mudança (SC-006): presente com item `Q` disponível, ou com recebimento aberto |

@@ -19,6 +19,7 @@ TRES_CASAS = Decimal("0.001")
 CONTROLE_QUANTIDADE = "Q"  # TPCONTROLE_SALDO do 07.13: o saldo do item é em quantidade
 CONTROLE_VALOR = "T"  # ... ou em valor (não se recebe por quantidade)
 CONTROLES = (CONTROLE_QUANTIDADE, CONTROLE_VALOR)
+PREFIXO_SERVICO = "800."  # Grupo de serviços do CADPRO, independente do controle Q ou T.
 
 
 def chave_pedido(numped: str) -> tuple[int, int]:

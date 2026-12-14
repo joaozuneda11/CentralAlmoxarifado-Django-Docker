@@ -7,6 +7,9 @@ está no ar (nunca o SCPI), entra pelo formulário de /painel/entrar/ (o django-
     uv run python scripts/capturar_telas.py --usuario <matrícula> --senha <senha> \
         --pedido P-000001 --recibo P-000001 --contar-linhas
 
+O detalhe do pedido de compra entra com `--pedido-compra <id>` (repete; um por estado: com saldo,
+travado, concluído, só serviços, ausente do relatório), nas larguras de `--larguras`.
+
 A senha também pode vir da variável de ambiente CAPTURAS_SENHA. As imagens e os PDFs vão para
 `capturas/` (ignorada pelo Git).
 """
@@ -72,6 +75,7 @@ def argumentos() -> argparse.Namespace:
     p.add_argument("--pedido", **repete, help="número do detalhe a capturar (repete)")
     p.add_argument("--editar", **repete, help="número da edição a capturar (repete)")
     p.add_argument("--recibo", **repete, help="número do detalhe em PDF de impressão (repete)")
+    p.add_argument("--pedido-compra", **repete, help="id do pedido de compra a capturar (repete)")
     p.add_argument("--contar-linhas", action="store_true", help="linhas do painel a 1366×768")
     p.add_argument("--comparar-com", type=Path, help="pasta com a impressão do recibo de antes")
     return p.parse_args()
@@ -207,6 +211,10 @@ def rodar(navegador: Browser, args: argparse.Namespace) -> int:
         telas += INTERNAS
         telas += [Tela(f"detalhe-{n}", f"/painel/pedidos/{n}/", True) for n in args.pedido]
         telas += [Tela(f"editar-{n}", f"/painel/pedidos/{n}/editar/", True) for n in args.editar]
+        telas += [
+            Tela(f"pedido-compra-{n}", f"/painel/compras/pedidos/{n}/", True)
+            for n in args.pedido_compra
+        ]
 
     rolagem: list[str] = []
     falhas: list[str] = []
