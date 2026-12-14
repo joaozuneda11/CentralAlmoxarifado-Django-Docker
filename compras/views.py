@@ -410,6 +410,14 @@ def _contexto_formulario(
         "erros": list(erros),
         "erros_por_campo": por_campo,
         "recebimento": recebimento,
+        # Na edição, o serviço que o recebimento já tinha: mostrado como está, sem campo.
+        "servicos_gravados": {
+            item_id: gravado.quantidade
+            for item_id, gravado in servicos._servicos_gravados(recebimento).items()
+        }
+        if recebimento is not None
+        else {},
+        "mensagem_servico_gravado": regras.MENSAGEM_SERVICO_GRAVADO,
         "modo": modo,
         # O modo "total" tem os controles de travar e voltar; ele abre travado só quando o
         # formulário é exatamente o total (uma recusa com quantidade editada abre livre, com o

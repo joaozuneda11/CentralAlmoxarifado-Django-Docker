@@ -78,12 +78,18 @@
           <tbody>
             {% for l in linhas|dictsort:"eh_servico" %}
             <tr{% if l.eh_servico %} class="texto-secundario texto-pequeno"{% endif %}>
-              <td class="celula-marca">{% if l.motivo %}—{% else %}<label><input type="checkbox" id="marcar-{{ l.item_id }}" name="marcar-{{ l.item_id }}" value="1" aria-label="Receber o item {{ l.numero }}"{% if l.item_id in formulario.marcados %} checked{% endif %}{% if l.item_id in total_sugerido %} data-sugerido="1"{% endif %}></label>{% endif %}</td>
+              <td class="celula-marca">{% if l.motivo or l.item_id in servicos_gravados %}—{% else %}<label><input type="checkbox" id="marcar-{{ l.item_id }}" name="marcar-{{ l.item_id }}" value="1" aria-label="Receber o item {{ l.numero }}"{% if l.item_id in formulario.marcados %} checked{% endif %}{% if l.item_id in total_sugerido %} data-sugerido="1"{% endif %}></label>{% endif %}</td>
               <td class="mono">{{ l.numero }}</td>
-              <td>{% if l.eh_servico %}Serviço · {% endif %}<span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
+              <td>{% if l.eh_servico %}Serviço · {% endif %}<span class="mono">{{ l.item.codigo }}</span>{% if l.material %} {{ l.material.nome }}{% endif %}{% if l.motivo and l.item_id not in servicos_gravados %}<br><span class="texto-secundario texto-pequeno">Indisponível: {{ l.motivo }}.</span>{% endif %}</td>
               <td>{{ l.saldo_livre|quantidade }} {{ l.item.unidade }}</td>
               <td>
-                {% if not l.motivo %}
+                {% if l.item_id in servicos_gravados %}
+                {% with erros_item=erros_por_campo|obter:l.campo_erro %}
+                <span id="qtd-{{ l.item_id }}" class="mono">{{ servicos_gravados|obter:l.item_id|quantidade }} {{ l.item.unidade }}</span>
+                <br><span class="texto-secundario texto-pequeno">{{ mensagem_servico_gravado }}</span>
+                {% for m in erros_item %}<p class="campo-erro">{{ m }}</p>{% endfor %}
+                {% endwith %}
+                {% elif not l.motivo %}
                 {% with erros_item=erros_por_campo|obter:l.campo_erro %}
                 <input id="qtd-{{ l.item_id }}" class="campo-entrada mono" type="text" name="qtd-{{ l.item_id }}" inputmode="decimal" autocomplete="off" value="{% if l.item_id in formulario.quantidades %}{{ formulario.quantidades|obter:l.item_id }}{% endif %}" aria-label="Quantidade do item {{ l.numero }}"{% if l.item_id in total_sugerido %} data-sugerido="{{ total_sugerido|obter:l.item_id }}"{% endif %}{% if erros_item %} aria-invalid="true" aria-describedby="qtd-erro-{{ l.item_id }}"{% endif %}>
                 {% if erros_item %}<div id="qtd-erro-{{ l.item_id }}">{% for m in erros_item %}<p class="campo-erro">{{ m }}</p>{% endfor %}</div>{% endif %}

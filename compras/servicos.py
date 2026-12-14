@@ -80,8 +80,49 @@ def _quantidades(itens: dict[int, str]) -> dict[int, Decimal] | None:
     return lidas
 
 
+def _servicos_gravados(recebimento: Recebimento) -> dict[int, ItemRecebimento]:
+    """Os serviços (código `800.`) que o recebimento já tinha, {id do item → linha gravada}:
+    preparados antes de o Central deixar de receber serviço. A edição os mantém como estão, sem
+    aceitar serviço novo nem outra quantidade; só o cancelamento os retira."""
+    return {
+        i.item_id: i
+        for i in recebimento.itens.select_related("item")
+        if i.item.codigo.startswith(regras.PREFIXO_SERVICO)
+    }
+
+
+def _erros_do_servico_gravado(
+    gravados: dict[int, ItemRecebimento], itens: dict[int, str]
+) -> list[regras.Erro]:
+    """O serviço gravado que veio no POST com outra quantidade (ou ilegível): recusado, nada muda
+    em silêncio."""
+    erros = []
+    for item_id, texto in itens.items():
+        gravado = gravados.get(item_id)
+        if gravado is None:
+            continue
+        valor, _ = interpretar_quantidade(texto, True)
+        if valor != gravado.quantidade:
+            erros.append(
+                regras.Erro(
+                    f"item-{item_id}",
+                    f"Item {gravado.item.item}: o serviço gravado não pode mudar de quantidade; "
+                    "para retirá-lo, cancele o recebimento.",
+                    item_id,
+                )
+            )
+    return erros
+
+
 def _mesmo_conteudo(
-    recebimento: Recebimento, *, nf, data_recebimento, observacao, itens, pedido_id=None
+    recebimento: Recebimento,
+    *,
+    nf,
+    data_recebimento,
+    observacao,
+    itens,
+    pedido_id=None,
+    preservados=None,
 ) -> bool:
     try:
         nf_lida = regras.nf_normalizada(nf)
@@ -90,6 +131,8 @@ def _mesmo_conteudo(
     lidas = _quantidades(itens)
     if lidas is None:
         return False
+    for item_id, quantidade in (preservados or {}).items():
+        lidas.setdefault(item_id, quantidade)
     gravados = {i.item_id: i.quantidade for i in recebimento.itens.all()}
     return (
         recebimento.nf == nf_lida
@@ -112,7 +155,17 @@ def _nf_usada_por(pedido: PedidoCompra, nf: str, *, ignorar: int | None = None) 
     return primeiro.rotulo if primeiro else None
 
 
-def _validar(pedido, usuario_hoje, *, nf, data_recebimento, observacao, itens, ignorar=None):
+def _validar(
+    pedido,
+    usuario_hoje,
+    *,
+    nf,
+    data_recebimento,
+    observacao,
+    itens,
+    ignorar=None,
+    itens_preservados=0,
+):
     linhas = consultas.saldos_do_pedido(pedido, ignorar=ignorar)
     estado = consultas.estado_do_pedido(pedido, linhas)
     erros = regras.validar_recebimento(
@@ -124,6 +177,7 @@ def _validar(pedido, usuario_hoje, *, nf, data_recebimento, observacao, itens, i
         linhas={linha.item_id: linha for linha in linhas},
         nf_usada_por=_nf_usada_por(pedido, nf, ignorar=ignorar),
         recusa_do_pedido=consultas.recusa_do_pedido(estado),
+        itens_preservados=itens_preservados,
     )
     if len((observacao or "").strip()) > Recebimento._meta.get_field("observacao").max_length:
         erros.append(regras.Erro("observacao", "A observação passa de 500 caracteres."))
@@ -270,6 +324,7 @@ def editar_recebimento(
                 recebimento=recebimento,
                 motivo="estado",
             )
+        gravados = _servicos_gravados(recebimento)
         if versao != recebimento.versao:
             if _mesmo_conteudo(
                 recebimento,
@@ -277,6 +332,7 @@ def editar_recebimento(
                 data_recebimento=data_recebimento,
                 observacao=observacao,
                 itens=itens,
+                preservados={k: g.quantidade for k, g in gravados.items()},
             ):
                 return Resposta(
                     True,
@@ -286,15 +342,20 @@ def editar_recebimento(
                 )
             return Resposta(False, MENSAGEM_VERSAO, recebimento=recebimento, motivo="versao")
 
+        # O serviço gravado fica fora da validação de saldo e de disponibilidade (já reservava e
+        # `disponibilidade` o recusa): só conta para o "ao menos um item".
+        a_gravar = {k: v for k, v in itens.items() if k not in gravados}
         erros = _validar(
             pedido,
             hoje,
             nf=nf,
             data_recebimento=data_recebimento,
             observacao=observacao,
-            itens=itens,
+            itens=a_gravar,
             ignorar=recebimento.pk,
+            itens_preservados=len(gravados),
         )
+        erros += _erros_do_servico_gravado(gravados, itens)
         if erros:
             return Resposta(False, erros=erros, recebimento=recebimento, motivo="erros")
 
@@ -338,8 +399,8 @@ def editar_recebimento(
             usada = _nf_usada_por(pedido, nf, ignorar=recebimento.pk) or "outro recebimento"
             texto = f"A NF {numero_nf} deste fornecedor já está no recebimento {usada}."
             return Resposta(False, erros=[regras.Erro("nf", texto)], motivo="erros")
-        recebimento.itens.all().delete()
-        _gravar_itens(recebimento, itens)
+        recebimento.itens.exclude(item_id__in=gravados).delete()
+        _gravar_itens(recebimento, a_gravar)
     return Resposta(True, f"{recebimento.rotulo} salvo.", recebimento=recebimento)
 
 

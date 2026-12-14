@@ -78,8 +78,12 @@ não há material; cada serviço numa linha `texto-secundario texto-pequeno` com
 colunas Pedido, Já entrou e Saldo. O serviço nunca se recebe pelo Central, nem no formulário nem no
 servidor: `regras.disponibilidade` o recusa com o motivo "é um serviço: o Central não recebe serviços"
 (qualquer controle, cadastro ou saldo), o que vale no formulário do recebimento (parcial e total), em
-`preparar_recebimento` e em `editar_recebimento`. Um recebimento já preparado com serviço continua
-cancelável e o robô o lança como preparado; editá-lo tira o serviço (o formulário não o oferece).
+`preparar_recebimento` e em `editar_recebimento` (que recusa serviço novo). Um recebimento já preparado
+com serviço continua cancelável e o robô o lança como preparado; editá-lo **preserva** o serviço já
+gravado, com a mesma quantidade (`servicos._servicos_gravados`): o formulário de edição o mostra sem
+campo, com "Gravado antes da regra de serviços: mantido como está. Para retirar, cancele o
+recebimento.", o servidor recusa outra quantidade para ele (erro no campo do item) e ele conta para o
+"ao menos um item" (um recebimento só de serviço salva a edição); só o cancelamento o retira.
 Um recebimento assim ainda reserva o serviço: o número do Reservado continua só dos materiais, e a nota
 do indicador acrescenta "e N serviço(s) reservado(s)"; no pedido só de serviços, o grupo Central
 aparece, só com o Reservado (N serviços) e o recebimento, enquanto houver reserva em serviço. O serviço ausente continua na lista e em K, com a nota "Item ausente do

@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from catalogo.models import Importacao
 from compras import consultas, regras, servicos
-from compras.models import ItemRecebimento, Recebimento
+from compras.models import AlteracaoRecebimento, ItemRecebimento, Recebimento
 from pedidos.regras import qtd_br
 from tests.compras_cenario import (
     ANO,
@@ -521,14 +521,160 @@ def test_as_linhas_do_servico_trazem_o_motivo_e_ficam_fora_do_total(usuario):
     assert list(regras.sugestao_total(linhas.values())) == [linhas[1].item_id]
 
 
-def test_editar_recusa_o_servico_mas_aceita_tirar_o_servico(usuario):
+def _reservado(pedido, numero):
+    return {linha.numero: linha for linha in consultas.saldos_do_pedido(pedido)}[numero].reservado
+
+
+def _quantidades_gravadas(recebimento):
+    recebimento.refresh_from_db()
+    return {i.item.item: i.quantidade for i in recebimento.itens.select_related("item")}
+
+
+def test_editar_so_a_observacao_mantem_o_servico_e_a_reserva(usuario):
     pedido = _com_servico()
     antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
-    recusada = _editar(antigo, usuario)
-    assert not recusada.ok and any(MOTIVO_SERVICO in e.mensagem for e in recusada.erros)
-    ok = _editar(antigo, usuario, itens=_itens(pedido, n1="10"))
+    servico = antigo.itens.get(item__item=2)
+    assert _reservado(pedido, 2) == 1
+    # O formulário não oferece o serviço: o POST traz só o material.
+    ok = _editar(antigo, usuario, observacao="conferida", itens=_itens(pedido, n1="10"))
     assert ok.ok
-    assert list(antigo.itens.values_list("item__item", flat=True)) == [1]
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
+    assert antigo.itens.get(item__item=2).pk == servico.pk
+    assert _reservado(pedido, 2) == 1
+    assert antigo.versao == 2 and antigo.observacao == "conferida"
+    # O serviço mantido não aparece como alterado: a alteração só guarda a versão e a NF anterior.
+    alteracao = AlteracaoRecebimento.objects.get(recebimento=antigo, versao=2)
+    assert alteracao.nf_anterior == ""
+
+
+def test_editar_o_servico_gravado_no_post_com_a_mesma_quantidade_e_aceito(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
+    assert _editar(antigo, usuario, observacao="x").ok
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
+
+
+def test_editar_a_quantidade_do_material_mantem_o_servico_intacto(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
+    assert _editar(antigo, usuario, itens=_itens(pedido, n1="25")).ok
+    assert _quantidades_gravadas(antigo) == {1: Decimal("25"), 2: Decimal("1")}
+    assert _reservado(pedido, 1) == 25 and _reservado(pedido, 2) == 1
+
+
+def test_editar_nao_deixa_mudar_a_quantidade_do_servico_gravado(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
+    recusada = _editar(antigo, usuario, itens=_itens(pedido, n1="20", n2="2"))
+    assert not recusada.ok and recusada.motivo == "erros"
+    erro = next(e for e in recusada.erros if e.campo.startswith("item-"))
+    assert "o serviço gravado não pode mudar de quantidade" in erro.mensagem
+    assert "cancele o recebimento" in erro.mensagem
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
+    assert antigo.versao == 1
+
+
+def test_editar_nao_aceita_servico_que_nao_estava_gravado(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10"}, nf="703")
+    recusada = _editar(antigo, usuario, itens=_itens(pedido, n1="10", n2="1"))
+    assert not recusada.ok and any(MOTIVO_SERVICO in e.mensagem for e in recusada.erros)
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10")}
+    assert antigo.versao == 1
+
+
+def test_editar_recebimento_antigo_so_de_servico_mantem_o_servico(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {2: "1"}, nf="706")
+    ok = _editar(antigo, usuario, observacao="só serviço", itens={})
+    assert ok.ok
+    assert _quantidades_gravadas(antigo) == {2: Decimal("1")}
+    assert antigo.observacao == "só serviço" and _reservado(pedido, 2) == 1
+
+
+def test_editar_sem_nenhum_item_continua_recusado_sem_servico_gravado(usuario):
+    pedido = _com_servico()
+    r = preparar(pedido, usuario, {1: "10"}, nf="707")
+    recusada = _editar(r, usuario, itens={})
+    assert not recusada.ok and any(e.campo == "itens" for e in recusada.erros)
+
+
+def test_o_reenvio_igual_da_edicao_com_servico_gravado_confirma(usuario):
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="703")
+    assert _editar(antigo, usuario, versao=1, itens=_itens(pedido, n1="12")).ok
+    reenvio = _editar(antigo, usuario, versao=1, itens=_itens(pedido, n1="12"))
+    assert reenvio.ok and reenvio.reenvio
+    assert _quantidades_gravadas(antigo) == {1: Decimal("12"), 2: Decimal("1")}
+
+
+def test_o_formulario_de_edicao_mostra_o_servico_gravado_sem_campo(client, usuario):
+    from django.urls import reverse
+
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1.5"}, nf="708")
+    client.force_login(usuario)
+    resposta = client.get(reverse("compras:editar_recebimento", args=[antigo.pk]))
+    assert resposta.status_code == 200
+    texto = resposta.text
+    material, servico = (i.pk for i in pedido.itens.order_by("item"))
+    assert f'id="marcar-{material}"' in texto and f'id="qtd-{material}"' in texto
+    assert f'name="marcar-{servico}"' not in texto and f'name="qtd-{servico}"' not in texto
+    celula = texto.split(f'id="qtd-{servico}"')[1].split("</td>")[0]
+    assert "<input" not in celula
+    assert "1,5" in celula  # a quantidade gravada do serviço
+    assert "Gravado antes da regra de serviços: mantido como está." in texto
+    assert "Para retirar, cancele o recebimento." in texto
+    assert "Indisponível: é um serviço" not in texto
+
+
+def test_post_da_edicao_com_servico_gravado_so_de_material_salva(client, usuario):
+    from django.urls import reverse
+
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="709")
+    material = pedido.itens.get(item=1).pk
+    client.force_login(usuario)
+    resposta = client.post(
+        reverse("compras:editar_recebimento", args=[antigo.pk]),
+        {
+            "envio": str(antigo.envio),
+            "versao": antigo.versao,
+            "nf": "709",
+            "data_recebimento": timezone.localdate().isoformat(),
+            "observacao": "ok",
+            f"marcar-{material}": "1",
+            f"qtd-{material}": "10",
+        },
+    )
+    assert resposta.status_code == 302
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
+
+
+def test_post_da_edicao_com_outra_quantidade_do_servico_da_422_e_nada_muda(client, usuario):
+    from django.urls import reverse
+
+    pedido = _com_servico()
+    antigo = recebimento_antigo(pedido, usuario, {1: "10", 2: "1"}, nf="710")
+    material, servico = (i.pk for i in pedido.itens.order_by("item"))
+    client.force_login(usuario)
+    resposta = client.post(
+        reverse("compras:editar_recebimento", args=[antigo.pk]),
+        {
+            "envio": str(antigo.envio),
+            "versao": antigo.versao,
+            "nf": "710",
+            "data_recebimento": timezone.localdate().isoformat(),
+            f"marcar-{material}": "1",
+            f"qtd-{material}": "10",
+            f"marcar-{servico}": "1",
+            f"qtd-{servico}": "3",
+        },
+    )
+    assert resposta.status_code == 422
+    assert "o serviço gravado não pode mudar de quantidade" in resposta.text
+    assert _quantidades_gravadas(antigo) == {1: Decimal("10"), 2: Decimal("1")}
+    assert antigo.versao == 1
 
 
 def test_recebimento_antigo_com_servico_ainda_pode_ser_cancelado(usuario):

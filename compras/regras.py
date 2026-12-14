@@ -20,6 +20,9 @@ CONTROLE_QUANTIDADE = "Q"  # TPCONTROLE_SALDO do 07.13: o saldo do item é em qu
 CONTROLE_VALOR = "T"  # ... ou em valor (não se recebe por quantidade)
 CONTROLES = (CONTROLE_QUANTIDADE, CONTROLE_VALOR)
 PREFIXO_SERVICO = "800."  # Grupo de serviços do CADPRO, independente do controle Q ou T.
+MENSAGEM_SERVICO_GRAVADO = (
+    "Gravado antes da regra de serviços: mantido como está. Para retirar, cancele o recebimento."
+)
 
 
 def chave_pedido(numped: str) -> tuple[int, int]:
@@ -142,12 +145,14 @@ def validar_recebimento(
     linhas: Mapping[int, object],
     nf_usada_por: str | None,
     recusa_do_pedido: str | None,
+    itens_preservados: int = 0,
 ) -> list[Erro]:
     """Todos os erros de um recebimento, juntos (nada é gravado se há algum). `itens` é o que foi
     marcado, {id do item → quantidade digitada}; `linhas` são os itens do pedido (cada um com
     `numero`, `saldo_livre` e `motivo`, o da `disponibilidade`); `nf_usada_por` é o rótulo do
     recebimento que já usa a NF deste fornecedor; `recusa_do_pedido`, o motivo de o pedido não
-    aceitar recebimento (travado, ausente, fora do exercício)."""
+    aceitar recebimento (travado, ausente, fora do exercício). `itens_preservados`: os itens que a
+    edição mantém sem passar por `itens` (o serviço já gravado), que contam para o "ao menos um"."""
     erros: list[Erro] = []
     if recusa_do_pedido:
         erros.append(Erro("pedido", f"Este pedido não aceita recebimento: {recusa_do_pedido}."))
@@ -175,7 +180,7 @@ def validar_recebimento(
                 f"({data_pedido:%d/%m/%Y}).",
             )
         )
-    if not itens:
+    if not itens and not itens_preservados:
         erros.append(Erro("itens", "Marque ao menos um item."))
     for item_id, texto in itens.items():
         linha = linhas.get(item_id)

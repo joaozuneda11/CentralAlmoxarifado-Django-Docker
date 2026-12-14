@@ -115,7 +115,9 @@ cadastro só descarta o grupo 800 nos tipos de produto, e um serviço de pedido 
 `Q` e saldo. Por isso o serviço é recusado pelo prefixo do `CADPRO`, na regra pura, que vale no
 formulário, em `preparar_recebimento` e em `editar_recebimento` (revisão do PR 29). O recebimento já
 preparado com um serviço continua cancelável (o cancelamento não revalida os itens) e o robô lança o
-que foi preparado, sem mudança.
+que foi preparado, sem mudança. A edição desse recebimento preserva o serviço já gravado com a mesma
+quantidade (não aceita serviço novo nem outra quantidade, e o conta para o "ao menos um item"); só o
+cancelamento o retira.
 
 **Motivo**: a FR-003 pede quantidade e cadastro. O material oculto sumiu do cadastro do SCPI e não é
 recebido. A quantidade com 4 casas não caberia nas 3 casas da FR-008.
