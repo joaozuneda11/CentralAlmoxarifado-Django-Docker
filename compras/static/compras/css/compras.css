@@ -80,11 +80,58 @@
 /* Itens: as colunas do SCPI e as do Central em grupos, com o cabeçalho de grupo em cima. */
 .tabela-itens .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tabela-itens .cel-sub { display: block; white-space: normal; }
-.tabela-itens .th-sub { display: block; font-size: 12px; font-weight: 400; color: var(--texto-secundario); }
-.tabela-itens .col-material { min-width: 16rem; max-width: 30rem; overflow-wrap: anywhere; }
+.tabela-itens .th-sub { font-size: 12px; font-weight: 400; color: var(--texto-secundario); white-space: nowrap; }
+/* As sete colunas de valores com a mesma largura, a de uma data com o respiro de 10px da tabela; o
+   material fica com o resto (a coluna "100%" cede a largura às outras e o texto dela corta). */
+.tabela-itens th, .tabela-itens td { padding-left: 10px; padding-right: 10px; }
+.tabela-itens thead tr:not(.tabela-grupos) th:nth-child(n+3) { width: 6.25rem; }
+.tabela-itens thead tr:not(.tabela-grupos) th:nth-child(2) { width: 100%; }
+.tabela-itens .col-material { min-width: 16rem; overflow-wrap: anywhere; }
+/* O código e o nome são botões que copiam (`itens.js`), com cara de texto: o código em negrito. */
+.copiavel {
+  appearance: none; -webkit-appearance: none; margin: 0; padding: 0; border: 0; border-radius: 4px; background: none;
+  color: inherit; font-size: inherit; line-height: inherit; font-weight: inherit; text-align: left; cursor: copy;
+}
+.copiavel:not(.mono) { font-family: inherit; }
+.copiavel.mono { font-weight: 600; }
+.copiavel:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+.copiavel:focus-visible { border-radius: 4px; }
+html:not(.js) .copiavel { cursor: auto; pointer-events: none; }
+.copiavel.mono { margin-right: 0.35em; }
+/* Com JavaScript e na tabela larga (acima de 1024px), a linha do código e do nome é uma só, com reticências no
+   nome (a `data-dica` só com corte). Até 1024px, no bloco empilhado, o nome quebra e aparece inteiro. */
+@media (min-width: 1025px) {
+  /* `width: 0` com `min-width: 100%`: o texto não alarga a coluna (a tabela de auto-layout não encolheria o nome), só preenche o que ela tem. */
+  html.js .material-linha { display: flex; align-items: baseline; width: 0; min-width: 100%; }
+  html.js .material-linha .copiavel { flex: none; }
+  html.js .material-linha .copiavel-nome { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+/* O chip do "Copiado": fixo junto do botão, por cima de tudo, com o texto (o `role="status"` é o outro). */
+.copiado-aviso {
+  position: fixed; z-index: 30; margin: 0; padding: 4px 10px; border-radius: var(--raio-selo);
+  background: var(--texto); color: var(--fundo); font-size: 13px; font-weight: 500; line-height: 20px;
+  box-shadow: var(--sombra-elevada); pointer-events: none;
+}
+.copiado-aviso[hidden] { display: none; }
+/* As notas das células de valores (anulado, subpedido, posição, data do estoque, estoque pelo outro código, última
+   entrega): o valor leva o sublinhado pontilhado, a `data-dica` da célula abre as notas num balão (`dica.js`) e o texto
+   (`cel-nota`) fica escondido, só para o leitor de tela. Até 1024px, sem mouse, ele volta a ser o `cel-sub` visível. */
+.tabela-itens .tem-dica { cursor: help; }
+.tabela-itens .dica-valor { text-decoration: underline dotted; text-underline-offset: 3px; }
+.tabela-itens .cel-nota {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+}
+/* O título do cartão ocupa o lugar vazio da linha dos grupos, na altura das abas. */
+.tabela-itens .itens-titulo { padding: 0 10px 0 0; vertical-align: middle; position: sticky; left: 0; background: var(--fundo); }
+.tabela-itens .itens-titulo .cartao-titulo { margin: 0; white-space: nowrap; }
+/* A primeira linha de cada célula na mesma altura, também com o Saldo livre maior e os rótulos de duas linhas. */
+.tabela-itens th, .tabela-itens td { vertical-align: baseline; }
 .tabela-itens .inicio-grupo { border-left: 2px solid var(--borda); }
 .tabela-grupos td { border: 0; }
-.tabela-grupos .grupo { padding: 8px 12px; font-size: 13px; font-weight: 600; text-align: left; border-radius: var(--raio-controle) var(--raio-controle) 0 0; border-bottom: 0; }
+/* A linha entre os grupos começa embaixo da aba, para não seguir o canto arredondado dela. */
+.tabela-grupos .inicio-grupo { border-left: 0; }
+.tabela-grupos .grupo { vertical-align: middle; padding: 8px 12px; font-size: 13px; font-weight: 600; text-align: left; border-radius: var(--raio-controle) var(--raio-controle) 0 0; border-bottom: 0; }
 .tabela-grupos .grupo .icone { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; }
 .grupo-scpi { background: var(--superficie-media); color: var(--texto); }
 .grupo-central { background: var(--destaque-superficie); color: var(--destaque-superficie-texto); }
@@ -108,36 +155,44 @@
   .fonte .indicador { min-height: 0; padding: 12px 16px; }
   .fonte .indicador-numero { margin-top: 2px; font-size: 24px; }
   .tabela-itens { min-width: 0; }
-  .tabela-itens thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .tabela-itens, .tabela-itens tbody { display: block; }
-  .tabela-itens tr {
+  /* O cabeçalho some para a vista (o leitor de tela o mantém), menos o título do cartão: ele volta ao fluxo, em cima. */
+  .tabela-itens thead tr:not(.tabela-grupos), .tabela-itens th.grupo {
+    position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .tabela-itens, .tabela-itens thead, .tabela-itens tbody, .tabela-itens .tabela-grupos { display: block; }
+  .tabela-itens .itens-titulo { display: block; position: static; padding: 0; }
+  .tabela-itens .itens-titulo .cartao-titulo { margin-bottom: var(--esp-2); white-space: normal; }
+  .tabela-itens tbody tr {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) var(--esp-1) repeat(2, minmax(0, 1fr));
     padding: var(--esp-2) 0; border-bottom: 1px solid var(--borda);
   }
-  .tabela-itens tr:last-child { border-bottom: 0; }
-  .tabela-itens tr::before, .tabela-itens tr::after {
+  .tabela-itens tbody tr:last-child { border-bottom: 0; }
+  .tabela-itens tbody tr::before, .tabela-itens tbody tr::after {
     grid-row: 2; padding: 8px 12px 2px; border-radius: var(--raio-cartao) var(--raio-cartao) 0 0;
     font-size: 12.5px; font-weight: 600; line-height: 1.4;
   }
-  .tabela-itens tr::before { content: "No SCPI"; grid-column: 1 / 3; background: var(--superficie-media); color: var(--texto); }
-  .tabela-itens tr::after { content: "No Central"; grid-column: 4 / 6; background: var(--destaque-superficie); color: var(--destaque-superficie-texto); }
-  .tabela-itens td { display: block; min-width: 0; padding: 4px 12px 8px; border: 0; text-align: left; overflow-wrap: anywhere; }
-  .tabela-itens td::before { content: attr(data-rotulo); display: block; font-size: 12.5px; color: var(--texto-secundario); }
-  .tabela-itens td:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { background: var(--superficie-media); }
-  .tabela-itens td.lado-central, .tabela-itens td.livre-receber { background: var(--destaque-superficie); }
+  .tabela-itens tbody tr::before { content: "No SCPI"; grid-column: 1 / 3; background: var(--superficie-media); color: var(--texto); }
+  .tabela-itens tbody tr::after { content: "No Central"; grid-column: 4 / 6; background: var(--destaque-superficie); color: var(--destaque-superficie-texto); }
+  .tabela-itens tbody td { display: block; min-width: 0; padding: 4px 12px 8px; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .tabela-itens tbody td::before { content: attr(data-rotulo); display: block; font-size: 12.5px; color: var(--texto-secundario); }
+  .tabela-itens tbody td:is(:nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) { background: var(--superficie-media); }
+  .tabela-itens tbody td.lado-central, .tabela-itens td.livre-receber { background: var(--destaque-superficie); }
   .tabela-itens .lado-central, .tabela-itens .lado-central::before { color: var(--destaque-superficie-texto); }
   .tabela-itens .inicio-grupo { border-left: 0; }
-  .tabela-itens td:first-child { display: none; }
-  .tabela-itens td:nth-child(2) { grid-row: 1; grid-column: 1 / -1; min-width: 0; padding: 0 0 var(--esp-1); background: none; }
-  .tabela-itens td:nth-child(2)::before { content: "Item " attr(data-n); }
-  .tabela-itens td:nth-child(3) { grid-row: 3; grid-column: 1; }
-  .tabela-itens td:nth-child(4) { grid-row: 3; grid-column: 2; }
-  .tabela-itens td:nth-child(5) { grid-row: 4; grid-column: 1; padding-bottom: 12px; border-bottom-left-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(6) { grid-row: 4; grid-column: 2; padding-bottom: 12px; border-bottom-right-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(7) { grid-row: 3; grid-column: 4; }
-  .tabela-itens td:nth-child(8) { grid-row: 3; grid-column: 5; }
-  .tabela-itens td:nth-child(9) { grid-row: 4; grid-column: 4; padding-bottom: 12px; border-bottom-left-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(10) { grid-row: 4; grid-column: 5; padding-bottom: 12px; border-bottom-right-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:first-child { display: none; }
+  .tabela-itens tbody td:nth-child(2) { grid-row: 1; grid-column: 1 / -1; min-width: 0; padding: 0 0 var(--esp-1); background: none; }
+  .tabela-itens tbody td:nth-child(2)::before { content: "Item " attr(data-n); }
+  .tabela-itens tbody td:nth-child(3) { grid-row: 3; grid-column: 1; }
+  .tabela-itens tbody td:nth-child(4) { grid-row: 3; grid-column: 2; }
+  .tabela-itens tbody td:nth-child(5) { grid-row: 4; grid-column: 1; padding-bottom: 12px; border-bottom-left-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(6) { grid-row: 4; grid-column: 2; padding-bottom: 12px; border-bottom-right-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(7) { grid-row: 3; grid-column: 4 / 6; }
+  .tabela-itens tbody td:nth-child(8) { grid-row: 4; grid-column: 4; padding-bottom: 12px; border-bottom-left-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(9) { grid-row: 4; grid-column: 5; padding-bottom: 12px; border-bottom-right-radius: var(--raio-cartao); }
+  /* Sem passar o mouse: as notas voltam, embaixo do valor. */
+  .tabela-itens .cel-nota { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; clip-path: none; white-space: normal; }
+  .tabela-itens .tem-dica { cursor: auto; }
+  .tabela-itens .dica-valor { text-decoration: none; }
   .tabela-itens .num { text-align: left; white-space: normal; }
 }
 /* No celular, cada lado numa faixa só, com os quatro valores lado a lado: o bloco do item cai à
@@ -155,26 +210,23 @@
   .fonte .indicador { flex-direction: row; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--esp-2); }
   .fonte .indicador-numero { margin: 0; }
   .fonte .indicador-notas { flex-basis: 100%; }
-  .tabela-itens tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .tabela-itens tr::before { grid-row: 2; grid-column: 1 / -1; }
-  .tabela-itens tr::after { grid-row: 4; grid-column: 1 / -1; margin-top: var(--esp-1); }
-  .tabela-itens td { padding: 2px 6px 10px; font-size: 14px; }
-  .tabela-itens td::before { font-size: 12px; line-height: 1.3; overflow-wrap: normal; }
+  .tabela-itens tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tabela-itens tbody tr::before { grid-row: 2; grid-column: 1 / -1; }
+  .tabela-itens tbody tr::after { grid-row: 4; grid-column: 1 / -1; margin-top: var(--esp-1); }
+  .tabela-itens tbody td { padding: 2px 6px 10px; font-size: 14px; }
+  .tabela-itens tbody td::before { font-size: 12px; line-height: 1.3; overflow-wrap: normal; }
   /* Rótulos curtos nas quatro colunas; a data do estoque, a mesma em todos, vai no nome da faixa. */
-  .tabela-itens td[data-curto]::before { content: attr(data-curto); }
-  .tabela-itens tr[data-estoque-em]::before { content: "No SCPI · estoque em " attr(data-estoque-em); }
-  .tabela-itens td:is(:nth-child(3), :nth-child(7)) { padding-left: 12px; }
-  .tabela-itens td:is(:nth-child(6), :nth-child(10)) { padding-right: 12px; }
-  .tabela-itens td:nth-child(n+3) { border-radius: 0; }
-  .tabela-itens td:nth-child(3) { grid-row: 3; grid-column: 1; border-bottom-left-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(4) { grid-row: 3; grid-column: 2; }
-  .tabela-itens td:nth-child(5) { grid-row: 3; grid-column: 3; }
-  .tabela-itens td:nth-child(6) { grid-row: 3; grid-column: 4; border-bottom-right-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(7) { grid-row: 5; grid-column: 1; border-bottom-left-radius: var(--raio-cartao); }
-  .tabela-itens td:nth-child(8) { grid-row: 5; grid-column: 2; }
-  /* A célula estreita da data quebra (o `tabela-data` é nowrap na tabela larga). */
-  .tabela-itens .tabela-data { white-space: normal; }
-  .tabela-itens td:nth-child(9) { grid-row: 5; grid-column: 3; }
-  .tabela-itens td:nth-child(10) { grid-row: 5; grid-column: 4; border-bottom-right-radius: var(--raio-cartao); }
+  .tabela-itens tbody td[data-curto]::before { content: attr(data-curto); }
+  .tabela-itens tbody tr[data-estoque-em]::before { content: "No SCPI \00B7  estoque em " attr(data-estoque-em); }
+  .tabela-itens tbody td:is(:nth-child(3), :nth-child(7)) { padding-left: 12px; }
+  .tabela-itens tbody td:is(:nth-child(6), :nth-child(9)) { padding-right: 12px; }
+  .tabela-itens tbody td:nth-child(n+3) { padding-bottom: 12px; border-radius: 0; }
+  .tabela-itens tbody td:nth-child(3) { grid-row: 3; grid-column: 1; border-bottom-left-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(4) { grid-row: 3; grid-column: 2; }
+  .tabela-itens tbody td:nth-child(5) { grid-row: 3; grid-column: 3; }
+  .tabela-itens tbody td:nth-child(6) { grid-row: 3; grid-column: 4; border-bottom-right-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(7) { grid-row: 5; grid-column: 1 / 3; border-bottom-left-radius: var(--raio-cartao); }
+  .tabela-itens tbody td:nth-child(8) { grid-row: 5; grid-column: 3; }
+  .tabela-itens tbody td:nth-child(9) { grid-row: 5; grid-column: 4; border-bottom-right-radius: var(--raio-cartao); }
   .tabela-itens .col-livre strong { font-size: 15px; }
 }

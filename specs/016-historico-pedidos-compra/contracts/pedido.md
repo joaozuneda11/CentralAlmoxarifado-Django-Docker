@@ -13,8 +13,8 @@ página; o cabeçalho padrão do layout (`pagina-cabecalho`) não aparece, só o
   selo da situação (`_situacao.html`, com o sufixo do pedido misto) e o da disponibilidade
   (`_estado.html`) só quando o estado não é "Disponível" (disponível, os botões de receber já
   respondem); abaixo, o fornecedor (código em mono e nome).
-- **Canto direito**: "Pedido de dd/mm/aaaa" e "Exercício aaaa" e, se o pedido está ausente, "Ausente do
-  relatório desde dd/mm/aaaa"; embaixo, "Receber total" e "Receber parcial" quando `pode_receber`.
+- **Canto direito**: "Pedido de dd/mm/aaaa" (sem "Exercício": o usuário pediu a remoção) e, se o pedido
+  está ausente, "Ausente do relatório desde dd/mm/aaaa"; embaixo, "Receber total" e "Receber parcial" quando `pode_receber`.
   A posição do SCPI não fica aqui: vai no grupo No SCPI.
 - **Resposta do estado** (um bloco, título em destaque), na ordem:
   - travado: `aviso-erro`, título "Este pedido não aceita recebimento: {recusa}.", cada trava aberta
@@ -104,26 +104,46 @@ do indicador acrescenta "e N serviço(s) reservado(s)"; no pedido só de serviç
 aparece, só com o Reservado (N serviços) e o recebimento, enquanto houver reserva em serviço. O serviço ausente continua na lista e em K, com a nota "Item ausente do
 relatório desde dd/mm/aaaa; os números são os da última posição", como o material ausente.
 
-As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados e `th scope="colgroup"`):
+As colunas vêm em dois grupos com cabeçalho de grupo (`<colgroup>` declarados, 2 + 4 + 3, e
+`th scope="colgroup"`). O título do cartão, "Itens (N)", é o `h2#titulo-itens` que a `section` referencia e
+mora na célula vazia da linha dos grupos, à esquerda das abas (acima da tabela só quando não há
+material); até 1024px ele volta para cima da lista. São **nove colunas**:
 
 | Grupo | Coluna | Fonte | Nota |
 |---|---|---|---|
 | — | Item | número do item | mono |
-| — | Material | código (mono) e nome do cadastro | o código comprado nunca é trocado; original oculto sem nome; notas embaixo: "Controle por valor", o motivo da indisponibilidade (aviso âmbar), "Item ausente do relatório desde dd/mm/aaaa; os números são os da última posição, de dd/mm/aaaa" |
-| No SCPI | Pedido | `quantidade` e unidade | notas "N anulados" e "subpedido N" quando diferentes de zero |
-| No SCPI | Já entrou | `ja_entrou` | "posição de dd/mm/aaaa" só no item ausente (a do pedido está no grupo No SCPI) |
+| — | Material | código (mono, negrito) e nome do cadastro, os dois **botões que copiam** | o código comprado nunca é trocado; original oculto sem nome; avisos embaixo, sempre visíveis: "Controle por valor", o motivo da indisponibilidade (aviso âmbar), "Precisa de conferência", "Item ausente do relatório desde dd/mm/aaaa; os números são os da última posição, de dd/mm/aaaa" |
+| No SCPI | Pedido | `quantidade` e unidade ("100 UN") | notas "N anulados" e "subpedido N" quando diferentes de zero |
+| No SCPI | Já entrou | `ja_entrou` | nota "posição de dd/mm/aaaa" só no item ausente (a do pedido está no grupo No SCPI) |
 | No SCPI | Saldo | `saldo_scpi` | |
-| No SCPI | Estoque atual | R7 | "12 · UN", "pelo 006.011.021", "Estoque indisponível"; a data, quando é a mesma em todos os materiais, vai no cabeçalho ("Estoque atual em dd/mm") e no rótulo da célula; senão, "em dd/mm" em cada linha |
-| No Central | Recebido | `recebido_central` (FR-008) | traço no item por valor |
-| No Central | Última entrega | `ResumoItem.ultima_entrada` | traço se nenhuma |
+| No SCPI | Estoque | R7: quantidade e unidade ("12 UN", sem "·") ou "Estoque indisponível" | notas "estoque pelo código X" (o código consultado pelo de/para) e "estoque de dd/mm" (só quando a data da linha difere da comum); a data comum a todos os materiais vai na aba do grupo ("No SCPI · estoque em dd/mm") e no rótulo da célula |
+| No Central | Recebido | `recebido_central` (FR-008) | traço no item por valor; nota "Última entrega do item em dd/mm/aaaa" (`ResumoItem.ultima_entrada`, que conta também a entrada de fora atribuída ao item), **também com 0 recebido pelo Central** |
 | No Central | Reservado | `reservado` | |
 | No Central | Saldo livre | `saldo_livre` em `<strong>` | destacado quando `pode_receber`; traço no item por valor |
 
+Não há coluna "Última entrega": a data é a nota do Recebido.
+
+**Notas em dica.** A segunda linha das células de **valor** (as notas acima) não ocupa linha: a `td` leva
+`data-dica` com as notas separadas por "; " (o balão do `interface/js/dica.js`, ao pairar e ao focar, só
+acima de 1024px, sem `title` nativo), o valor fica sublinhado (pontilhado) e focável (`tabindex="0"`,
+`aria-describedby` para as notas) e cada nota está também no DOM, uma `cel-nota` com `id`, escondida na
+tabela larga para o leitor de tela. Até 1024px, sem mouse, as `cel-nota` voltam a ser a segunda linha
+visível (o código de "estoque pelo código" em mono) e a dica não vale. Não entram no padrão: os avisos do Material
+(ressalvas e "Controle por valor"), sempre visíveis.
+
+**Material.** Na tabela larga (acima de 1024px) e com JavaScript, o código e o nome ficam numa linha só,
+com reticências no nome; só quando o nome está de fato cortado a linha ganha a `data-dica` com o texto
+inteiro (e o toque no nome abre a dica e também copia). Até 1024px, e sem JavaScript, o nome quebra e
+aparece inteiro. Clicar no código copia o código, clicar no nome copia o nome (`navigator.clipboard` em
+contexto seguro; `textarea` e `execCommand` na produção em HTTP), com o retorno "Código copiado" ou "Nome
+copiado" num `role="status"` e num chip visível.
+
 "Disponível" deixa de aparecer por linha (o estado do pedido responde); "Precisa de conferência" no
-item vira nota do material. Até 1024px cada item é um bloco com o material em cima e dois sub-blocos,
-No SCPI e No Central, com o rótulo de cada valor (`data-rotulo`); até 640px cada sub-bloco é uma faixa
-com os quatro valores lado a lado, com rótulos curtos (`data-curto`: "Estoque", "Últ. entrega",
-"Livre") e a data comum do estoque no nome da faixa ("No SCPI · estoque em dd/mm").
+item vira aviso do material. Até 1024px cada item é um bloco com o material em cima e dois sub-blocos,
+No SCPI e No Central, com o rótulo de cada valor (`data-rotulo`); o Central tem o Recebido na largura do
+sub-bloco e, embaixo, Reservado e Saldo livre. Até 640px cada sub-bloco é uma faixa com os valores lado
+a lado, com rótulos curtos (`data-curto`: "Estoque", "Livre") e a data comum do estoque no nome da faixa
+("No SCPI · estoque em dd/mm"); o Recebido ocupa duas colunas da faixa do Central.
 
 ## Recebimentos e o que veio de fora
 

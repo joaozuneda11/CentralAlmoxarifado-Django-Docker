@@ -5,6 +5,7 @@ tabela de rotas (`contas.acesso.REGRAS_POR_ROTA`, permissão `contas.receber_com
 """
 
 import re
+from dataclasses import dataclass
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -28,6 +29,7 @@ from compras.models import (
     Recebimento,
     TravaPedido,
 )
+from interface.templatetags.interface_extras import quantidade
 from pedidos.models import ExecucaoRobo
 from pedidos.regras import norm_u, qtd_br
 
@@ -252,6 +254,51 @@ def _ressalvas_da_conclusao(linhas, situacao) -> list[str]:
     return ressalvas
 
 
+@dataclass(frozen=True)
+class Nota:
+    """Uma nota de segunda linha de uma célula de valor. `str(nota)` é o texto puro (o da
+    `data-dica`); o código, quando há, vai à parte para o `cel-sub` visível o mostrar em `.mono`."""
+
+    id: str
+    texto: str
+    codigo: str = ""
+
+    def __str__(self) -> str:
+        return f"{self.texto} {self.codigo}" if self.codigo else self.texto
+
+
+def _notas_dos_valores(dados) -> dict[str, list[Nota]]:
+    """As notas de segunda linha das células de valores do item, por coluna. A tabela as mostra na
+    `data-dica` (`dica.js`) e, para o leitor de tela, no `_notas_valor.html` (cada uma com um `id`,
+    que o `dica-valor` aponta por `aria-describedby`); até 1024px elas aparecem como `cel-sub`."""
+    item, resumo, estoque = dados["item"], dados["resumo"], dados["estoque"]
+    notas: dict[str, list[Nota]] = {"pedido": [], "ja_entrou": [], "estoque": [], "recebido": []}
+
+    def nota(coluna: str, texto: str, codigo: str = "") -> None:
+        notas[coluna].append(
+            Nota(f"nota-{item.item}-{coluna}-{len(notas[coluna]) + 1}", texto, codigo)
+        )
+
+    if item.anulado:
+        nota(
+            "pedido", f"{quantidade(item.anulado)} {'anulado' if item.anulado == 1 else 'anulados'}"
+        )
+    if item.pedida:
+        nota("pedido", f"subpedido {quantidade(item.pedida)}")
+    if dados["ausente"] and dados["posicao_em"]:
+        nota("ja_entrou", f"posição de {timezone.localtime(dados['posicao_em']):%d/%m/%Y}")
+    if estoque.disponivel:
+        if dados["estoque_data_propria"]:
+            nota("estoque", f"estoque de {timezone.localtime(estoque.em):%d/%m}")
+        if estoque.consultado != item.codigo:
+            nota("estoque", "estoque pelo código", estoque.consultado)
+    # A última entrega é a do item (`ResumoItem.ultima_entrada`): vem também da entrada de fora do
+    # Central atribuída a ele, então a nota fica no Recebido mesmo quando o Central recebeu 0.
+    if dados["por_quantidade"] and resumo.ultima_entrada:
+        nota("recebido", f"Última entrega do item em {resumo.ultima_entrada:%d/%m/%Y}")
+    return notas
+
+
 @login_required
 @never_cache
 def pedido(request, pk):
@@ -350,6 +397,7 @@ def pedido(request, pk):
         dados["estoque_data_propria"] = estoque.disponivel and (
             estoque_em is None or timezone.localtime(estoque.em).date() != estoque_em
         )
+        dados["notas"] = _notas_dos_valores(dados)
     return render(
         request,
         "compras/pedido.html",

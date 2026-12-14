@@ -389,6 +389,16 @@ html.sem-has .material-no-pedido::before, html.sem-has .aba-selo::before { displ
 .tabela tbody tr:hover { background: var(--superficie); }
 .tabela tbody tr:last-child td { border-bottom: 0; }
 .tabela-data { white-space: nowrap; color: var(--texto-secundario); }
+/* Dica (`data-dica`, `dica.js`): o balão escuro que o script cria uma vez e posiciona com `position: fixed`
+   junto do elemento; sem `title` nativo. Abre sem espera (opacidade curta) e nunca recebe o ponteiro. */
+.dica-balao {
+  position: fixed; z-index: 60; top: 0; left: 0; max-width: 22rem; margin: 0; padding: 6px 10px;
+  border-radius: var(--raio-selo); background: var(--texto); color: var(--fundo);
+  font-size: 13px; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; box-shadow: var(--sombra-elevada);
+  pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.12s ease, visibility 0s linear 0.12s;
+}
+.dica-balao[data-aberta] { opacity: 1; visibility: visible; transition: opacity 0.12s ease; }
+@media (prefers-reduced-motion: reduce) { .dica-balao, .dica-balao[data-aberta] { transition: none; } }
 .tabela-vazia td { text-align: center; color: var(--texto-secundario); padding: var(--esp-4); }
 
 /* Paginação */

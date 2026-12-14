@@ -97,7 +97,9 @@ def test_pagina_mostra_o_estoque_pelo_canonico(client, logado):
     )
     ParDePara.objects.create(antigo=ANTIGO, novo=NOVO, fator=1)
     texto = _pagina(client, pedido).text
-    assert f'pelo <span class="mono">{NOVO}</span>' in texto
+    # A nota do código consultado é o `data-dica` da célula Estoque e o texto do leitor de tela.
+    assert f'data-dica="estoque pelo código {NOVO}"' in texto
+    assert f'estoque pelo código <span class="mono">{NOVO}</span></span>' in texto
     assert "Estoque indisponível" in texto  # o 023.003.004 não tem posição
 
 

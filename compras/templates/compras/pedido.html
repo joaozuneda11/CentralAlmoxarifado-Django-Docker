@@ -8,6 +8,7 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
 {% endcomment %}
 {% block title %}{{ pedido.rotulo }} — Compras — Central Almoxarifado{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'compras/css/compras.css' %}">{% endblock %}
+{% block extra_head %}<script src="{% static 'interface/js/dica.js' %}" defer></script><script src="{% static 'compras/js/itens.js' %}" defer></script>{% endblock %}
 {% block cabecalho %}<a class="link-voltar" href="{% url 'compras:pedidos' %}">{% include "interface/_icone.html" with nome="seta-esquerda" %}Voltar aos pedidos</a>{% endblock %}
 
 {% block page %}
@@ -25,7 +26,6 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
         <div class="pedido-meta-bloco">
           <dl class="pedido-meta">
             <div><dt>Pedido de</dt><dd>{{ pedido.data|date:"d/m/Y" }}</dd></div>
-            <div><dt>Exercício</dt><dd>{{ pedido.exercicio }}</dd></div>
           </dl>
           {% if situacao.deduzida %}<p class="pedido-meta-nota">Situação {{ situacao.origem_texto }}</p>{% endif %}
           {% if ausente_em %}<p class="pedido-meta-nota">Ausente do relatório desde {{ ausente_em|date:"d/m/Y" }}</p>{% endif %}
@@ -114,16 +114,20 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
   {% if concluido %}{% include "compras/_entregas.html" %}{% endif %}
 
   <section class="cartao" aria-labelledby="titulo-itens">
-    <h2 class="cartao-titulo" id="titulo-itens">Itens{% if materiais %} <span class="texto-suave">({{ materiais|length }})</span>{% endif %}</h2>
+    {% if not materiais %}<h2 class="cartao-titulo" id="titulo-itens">Itens</h2>{% endif %}
     {% if materiais %}
+    {% comment %}Os botões de copiar (código e nome) e o aviso do "Copiado": `compras/js/itens.js`. O texto do
+    aviso vai para o `role="status"` (leitor de tela) e para o chip visível, que o script põe junto do botão.{% endcomment %}
+    <p class="visually-hidden" role="status" data-copiado-voz></p>
+    <p class="copiado-aviso" data-copiado-aviso aria-hidden="true" hidden></p>
     <div class="tabela-rolagem">
       <table class="tabela tabela-itens">
-        <colgroup span="2"></colgroup><colgroup span="4"></colgroup><colgroup span="4"></colgroup>
+        <colgroup span="2"></colgroup><colgroup span="4"></colgroup><colgroup span="3"></colgroup>
         <thead>
           <tr class="tabela-grupos">
-            <td colspan="2"></td>
-            <th scope="colgroup" colspan="4" class="grupo grupo-scpi inicio-grupo">{% include "interface/_icone.html" with nome="cadastros" %}No SCPI</th>
-            <th scope="colgroup" colspan="4" class="grupo grupo-central inicio-grupo">{% include "interface/_icone.html" with nome="caixa" %}No Central</th>
+            <td colspan="2" class="itens-titulo"><h2 class="cartao-titulo" id="titulo-itens">Itens <span class="texto-suave">({{ materiais|length }})</span></h2></td>
+            <th scope="colgroup" colspan="4" class="grupo grupo-scpi inicio-grupo">{% include "interface/_icone.html" with nome="cadastros" %}No SCPI{% if estoque_em %} <span class="th-sub">· estoque em {{ estoque_em|date:"d/m" }}</span>{% endif %}</th>
+            <th scope="colgroup" colspan="3" class="grupo grupo-central inicio-grupo">{% include "interface/_icone.html" with nome="caixa" %}No Central</th>
           </tr>
           <tr>
             <th scope="col">Item</th>
@@ -131,9 +135,8 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
             <th scope="col" class="num inicio-grupo">Pedido</th>
             <th scope="col" class="num">Já entrou</th>
             <th scope="col" class="num">Saldo</th>
-            <th scope="col">Estoque atual{% if estoque_em %} <span class="th-sub">em {{ estoque_em|date:"d/m" }}</span>{% endif %}</th>
+            <th scope="col" class="num">Estoque</th>
             <th scope="col" class="num inicio-grupo">Recebido</th>
-            <th scope="col">Última entrega</th>
             <th scope="col" class="num">Reservado</th>
             <th scope="col" class="num col-livre">Saldo livre</th>
           </tr>
@@ -142,17 +145,18 @@ itens. O h1 fica no topo: o cabeçalho padrão do layout dá lugar só ao "Volta
           {% for d in materiais %}{% with l=d.linha i=d.item %}
           <tr{% if estoque_em %} data-estoque-em="{{ estoque_em|date:'d/m' }}"{% endif %}>
             <td class="mono" data-rotulo="Item">{{ l.numero }}</td>
-            <td class="col-material" data-rotulo="Material" data-n="{{ l.numero }}"><span class="mono">{{ i.codigo }}</span>{% if l.material and not l.material.oculto %} {{ l.material.nome }}{% endif %}
+            <td class="col-material" data-rotulo="Material" data-n="{{ l.numero }}"><span class="material-linha" data-material-linha data-dica-min-largura="1025"><button type="button" class="copiavel mono" data-copiar="{{ i.codigo }}" data-copiar-o-que="Código" aria-label="Copiar código {{ i.codigo }}">{{ i.codigo }}</button>{% if l.material and not l.material.oculto %} <button type="button" class="copiavel copiavel-nome" data-copiar="{{ l.material.nome }}" data-copiar-o-que="Nome" aria-label="Copiar nome {{ l.material.nome }}">{{ l.material.nome }}</button>{% endif %}</span>
               {% if d.ausente %}<span class="cel-sub cel-excecao">{% include "interface/_icone.html" with nome="alerta" %}<span>Item ausente do relatório{% if d.ausente_em %} desde {{ d.ausente_em|date:"d/m/Y" }}{% endif %}; os números são os da última posição{% if d.posicao_em %}, de {{ d.posicao_em|date:"d/m/Y" }}{% endif %}</span></span>
               {% elif l.motivo and d.por_quantidade %}<span class="cel-sub cel-excecao">{% include "interface/_icone.html" with nome="alerta" %}<span>Indisponível: {{ l.motivo }}</span></span>
               {% elif l.precisa_conferencia %}<span class="cel-sub cel-excecao">{% include "interface/_icone.html" with nome="alerta" %}<span>Precisa de conferência</span></span>{% endif %}
               {% if not d.por_quantidade %}<span class="cel-sub">Controle por valor</span>{% endif %}</td>
-            <td class="num inicio-grupo" data-rotulo="Pedido">{{ i.quantidade|quantidade }} {{ i.unidade }}{% if i.anulado %}<span class="cel-sub">{{ i.anulado|quantidade }} {% if i.anulado == 1 %}anulado{% else %}anulados{% endif %}</span>{% endif %}{% if i.pedida %}<span class="cel-sub">subpedido {{ i.pedida|quantidade }}</span>{% endif %}</td>
-            <td class="num" data-rotulo="Já entrou">{{ i.ja_entrou|quantidade }}{% if d.ausente and d.posicao_em %}<span class="cel-sub">posição de {{ d.posicao_em|date:"d/m/Y" }}</span>{% endif %}</td>
+            {% with notas=d.notas %}
+            <td class="num inicio-grupo{% if notas.pedido %} tem-dica{% endif %}" data-rotulo="Pedido"{% if notas.pedido %} data-dica="{{ notas.pedido|join:'; ' }}" data-dica-min-largura="1025"{% endif %}><span{% if notas.pedido %} class="dica-valor" tabindex="0" data-dica-foco aria-describedby="{% for n in notas.pedido %}{{ n.id }}{% if not forloop.last %} {% endif %}{% endfor %}"{% endif %}>{{ i.quantidade|quantidade }} {{ i.unidade }}</span>{% include "compras/_notas_valor.html" with notas=notas.pedido %}</td>
+            <td class="num{% if notas.ja_entrou %} tem-dica{% endif %}" data-rotulo="Já entrou"{% if notas.ja_entrou %} data-dica="{{ notas.ja_entrou|join:'; ' }}" data-dica-min-largura="1025"{% endif %}><span{% if notas.ja_entrou %} class="dica-valor" tabindex="0" data-dica-foco aria-describedby="{% for n in notas.ja_entrou %}{{ n.id }}{% if not forloop.last %} {% endif %}{% endfor %}"{% endif %}>{{ i.ja_entrou|quantidade }}</span>{% include "compras/_notas_valor.html" with notas=notas.ja_entrou %}</td>
             <td class="num" data-rotulo="Saldo">{{ l.saldo_scpi|quantidade }}</td>
-            <td data-rotulo="Estoque atual{% if estoque_em %} em {{ estoque_em|date:'d/m' }}{% endif %}" data-curto="Estoque">{% if d.estoque.disponivel %}{{ d.estoque.quantidade|quantidade }}{% if d.estoque.unidade %} · {{ d.estoque.unidade }}{% endif %}{% if d.estoque_data_propria %} <span class="cel-sub">em {{ d.estoque.em|date:"d/m" }}</span>{% endif %}{% if d.estoque.consultado != i.codigo %}<span class="cel-sub">pelo <span class="mono">{{ d.estoque.consultado }}</span></span>{% endif %}{% else %}<span class="texto-secundario">Estoque indisponível</span>{% endif %}</td>
-            <td class="num inicio-grupo lado-central" data-rotulo="Recebido">{% if d.por_quantidade %}{{ d.resumo.recebido_central|quantidade }}{% else %}—{% endif %}</td>
-            <td class="tabela-data lado-central" data-rotulo="Última entrega" data-curto="Últ. entrega">{% if d.por_quantidade and d.resumo.ultima_entrada %}{{ d.resumo.ultima_entrada|date:"d/m/Y" }}{% else %}—{% endif %}</td>
+            <td class="num{% if notas.estoque %} tem-dica{% endif %}" data-rotulo="Estoque atual{% if estoque_em %} em {{ estoque_em|date:'d/m' }}{% endif %}" data-curto="Estoque"{% if notas.estoque %} data-dica="{{ notas.estoque|join:'; ' }}" data-dica-min-largura="1025"{% endif %}>{% if d.estoque.disponivel %}<span{% if notas.estoque %} class="dica-valor" tabindex="0" data-dica-foco aria-describedby="{% for n in notas.estoque %}{{ n.id }}{% if not forloop.last %} {% endif %}{% endfor %}"{% endif %}>{{ d.estoque.quantidade|quantidade }}{% if d.estoque.unidade %} {{ d.estoque.unidade }}{% endif %}</span>{% include "compras/_notas_valor.html" with notas=notas.estoque %}{% else %}<span class="texto-secundario">Estoque indisponível</span>{% endif %}</td>
+            <td class="num inicio-grupo lado-central{% if notas.recebido %} tem-dica{% endif %}" data-rotulo="Recebido"{% if notas.recebido %} data-dica="{{ notas.recebido|join:'; ' }}" data-dica-min-largura="1025"{% endif %}>{% if d.por_quantidade %}<span{% if notas.recebido %} class="dica-valor" tabindex="0" data-dica-foco aria-describedby="{% for n in notas.recebido %}{{ n.id }}{% if not forloop.last %} {% endif %}{% endfor %}"{% endif %}>{{ d.resumo.recebido_central|quantidade }}</span>{% include "compras/_notas_valor.html" with notas=notas.recebido %}{% else %}—{% endif %}</td>
+            {% endwith %}
             <td class="num lado-central" data-rotulo="Reservado">{{ l.reservado|quantidade }}</td>
             <td class="num col-livre lado-central{% if pode_receber and not l.motivo %} livre-receber{% endif %}" data-rotulo="Saldo livre" data-curto="Livre">{% if not d.por_quantidade %}—{% elif pode_receber and not l.motivo %}<strong>{{ l.saldo_livre|quantidade }}</strong>{% else %}{{ l.saldo_livre|quantidade }}{% endif %}</td>
           </tr>

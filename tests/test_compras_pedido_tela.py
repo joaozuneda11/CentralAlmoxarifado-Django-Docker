@@ -5,7 +5,7 @@ em dois grupos, os recebimentos em andamento e o que veio de fora do Central.
 Escritos antes da implementação. As afirmações são por texto e pelas marcas que o contrato
 nomeia (rótulos, números, `pedido-topo`, `aviso-*`, `scope="colgroup"`, `data-rotulo`), nunca
 por CSS. A página é lida como texto corrido (`_plano`); a tabela dos itens, pela linha do
-material (`_linha_do_material`), com as dez colunas do contrato. Nos indicadores do balanço vale
+material (`_linha_do_material`), com as nove colunas do contrato. Nos indicadores do balanço vale
 a ordem "rótulo, depois valor" da tabela do contrato.
 """
 
@@ -13,13 +13,14 @@ import html
 import re
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from django.contrib.auth.models import Permission
 from django.urls import reverse
 from django.utils import timezone
 
-from catalogo.models import Importacao, Material
+from catalogo.models import Importacao, Material, ParDePara
 from compras import consultas, servicos
 from compras import situacao as situacao_pedido
 from compras.models import (
@@ -58,9 +59,8 @@ COLUNAS = [
     "Pedido",
     "Já entrou",
     "Saldo",
-    "Estoque atual",
+    "Estoque",
     "Recebido",
-    "Última entrega",
     "Reservado",
     "Saldo livre",
 ]
@@ -139,7 +139,7 @@ def _celulas(trecho: str) -> list[list[str]]:
 
 
 def _linha_do_material(texto: str, codigo: str) -> list[str]:
-    """As dez células (HTML) da linha do material na tabela dos itens."""
+    """As nove células (HTML) da linha do material na tabela dos itens."""
     linhas = [c for c in _celulas(_secao(texto, "Itens")) if codigo in " ".join(c)]
     assert len(linhas) == 1, f"{codigo}: {len(linhas)} linhas"
     assert len(linhas[0]) == len(COLUNAS), [_plano(c) for c in linhas[0]]
@@ -231,7 +231,7 @@ def test_o_topo_tem_o_unico_h1_com_a_identidade_e_sem_o_cabecalho_padrao(client,
     # O fornecedor, com o código em mono, e o canto direito.
     assert re.search(r'class="[^"]*\bmono\b[^"]*"[^>]*>\s*19502\s*<', texto)
     assert "FORNECEDOR SINTÉTICO LTDA" in plano
-    assert f"Pedido de {pedido.data:%d/%m/%Y}" in plano and f"Exercício {ANO}" in plano
+    assert f"Pedido de {pedido.data:%d/%m/%Y}" in plano and "Exercício" not in plano
     assert "Ausente do relatório desde" not in plano
     # O selo da situação e os botões de receber no topo; "Disponível" não repete o que os botões
     # já dizem.
@@ -350,8 +350,6 @@ def test_outra_recusa_e_um_aviso_de_atencao_com_a_recusa_como_titulo(
     if cenario == "ausente":
         desde = _local(pedido.ausente_desde.inicio, "%d/%m/%Y")
         assert f"Ausente do relatório desde {desde}" in plano
-    else:
-        assert f"Exercício {ANO - 1}" in plano
 
 
 def test_concluido_responde_com_a_conclusao_a_ultima_entrega_e_a_recusa(client, logado):
@@ -669,6 +667,213 @@ def test_a_tabela_dos_itens_tem_dois_grupos_e_as_colunas_do_contrato(client, log
     assert 'data-rotulo="' in itens  # até 1024px cada valor leva o seu rótulo
 
 
+def test_a_tabela_dos_itens_nao_tem_a_coluna_ultima_entrega_e_o_central_tem_tres_colunas(
+    client, logado, pedido
+):
+    texto = _abrir(client, pedido)
+    itens = _secao(texto, "Itens")
+    assert "Últ. entrega" not in texto and 'data-rotulo="Última entrega"' not in texto
+    assert re.search(
+        r'<colgroup span="2"></colgroup><colgroup span="4"></colgroup><colgroup span="3">', texto
+    )
+    grupos = re.findall(r'<th[^>]*scope="colgroup"([^>]*)>', itens)
+    assert [re.search(r'colspan="(\d)"', g).group(1) for g in grupos] == ["4", "3"]
+
+
+def test_o_titulo_dos_itens_fica_na_linha_dos_grupos_e_a_secao_o_referencia(client, logado, pedido):
+    texto = _abrir(client, pedido)
+    secao = re.search(r'<section[^>]*aria-labelledby="titulo-itens"[^>]*>', texto)
+    assert secao
+    assert texto.count('id="titulo-itens"') == 1
+    linha = re.search(r'<tr class="tabela-grupos">(.*?)</tr>', texto, re.S).group(1)
+    titulo = re.search(r'<h2[^>]*id="titulo-itens"[^>]*>(.*?)</h2>', linha, re.S)
+    assert titulo and _plano(titulo.group(1)) == "Itens (2)"
+    assert re.search(r'<td[^>]*colspan="2"[^>]*>\s*<h2', linha)  # no lugar da célula vazia
+    assert "<h2" not in texto[secao.end() : texto.index("<table")]  # nada acima da tabela
+
+
+def test_o_titulo_dos_itens_continua_um_h2_fora_da_tabela_sem_material(client, logado):
+    texto = _abrir(client, _so_servicos())
+    assert re.search(r'<h2[^>]*id="titulo-itens"[^>]*>\s*Itens\s*</h2>', texto)
+    assert 'aria-labelledby="titulo-itens"' in texto and "tabela-itens" not in texto
+
+
+def _td(texto: str, rotulo: str, *, nth: int = 0) -> str:
+    """A abertura da `td` da tabela dos itens com o `data-rotulo` que começa por `rotulo`."""
+    abertas = re.findall(rf'<td[^>]*data-rotulo="{rotulo}[^"]*"[^>]*>', _secao(texto, "Itens"))
+    return abertas[nth]
+
+
+def test_o_recebido_leva_a_data_da_ultima_entrega_como_dica_e_texto_para_o_leitor(client, logado):
+    ontem = timezone.localdate() - timedelta(days=1)
+    pedido = _um_material()
+    lancar(preparar(pedido, logado, {1: "10"}, nf="701", data=ontem))
+    texto = _abrir(client, pedido)
+    celula = _linha_do_material(texto, A)[6]
+    assert _plano(celula).startswith("10")
+    completa = f"Última entrega do item em {ontem:%d/%m/%Y}"
+    # O mouse lê o `data-dica` da célula; o leitor de tela e o modo sem mouse, o `cel-nota`.
+    assert f'data-dica="{completa}"' in _td(texto, "Recebido")
+    assert (
+        'class="dica-valor" tabindex="0" data-dica-foco '
+        'aria-describedby="nota-1-recebido-1">10</span>' in celula
+    )
+    assert re.search(
+        rf'<span class="cel-sub cel-nota" id="nota-1-recebido-1">{completa}</span>', celula
+    )
+
+
+def test_a_ultima_entrega_do_item_vem_tambem_da_entrada_de_fora_com_recebido_zero(client, logado):
+    pedido = _um_material()
+    hoje = timezone.localdate()
+    entrada_fora(pedido, 3500, [(A, "UN", "8")], nf="4321", data=hoje - timedelta(days=2))
+    texto = _abrir(client, pedido)
+    celula = _linha_do_material(texto, A)[6]
+    nota = f"Última entrega do item em {hoje - timedelta(days=2):%d/%m/%Y}"
+    assert _plano(celula).startswith("0")  # o Central não recebeu nada
+    assert f'data-dica="{nota}"' in _td(texto, "Recebido")
+    assert f'id="nota-1-recebido-1">{nota}</span>' in celula
+    assert 'aria-describedby="nota-1-recebido-1"' in celula
+
+
+def test_o_recebido_sem_entrega_nao_tem_dica_nem_nota(client, logado):
+    pedido = _um_material()
+    texto = _abrir(client, pedido)
+    celula = _linha_do_material(texto, A)[6]
+    assert "Última entrega" not in celula and "cel-nota" not in celula
+    assert "data-dica" not in _td(texto, "Recebido") and "dica-valor" not in celula
+
+
+def test_o_recebido_do_item_por_valor_nao_tem_dica_de_entrega(client, logado):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "100", "ja_entrou": "30"},
+            {"item": 2, "codigo": B, "quantidade": "300", "controle": "T"},
+        ]
+    )
+    celula = _linha_do_material(_abrir(client, pedido), B)[6]
+    assert "Última entrega" not in celula and _plano(celula) == "—"
+
+
+def test_o_codigo_e_o_nome_do_material_sao_botoes_que_copiam(client, logado, pedido):
+    texto = _abrir(client, pedido)
+    celula = _linha_do_material(texto, A)[1]
+    assert re.search(
+        rf'<button type="button" class="copiavel mono" data-copiar="{A}" '
+        rf'data-copiar-o-que="Código" aria-label="Copiar código {A}">{A}</button>',
+        celula,
+    )
+    assert re.search(
+        rf'<button type="button" class="copiavel copiavel-nome" data-copiar="MATERIAL {A}" '
+        rf'data-copiar-o-que="Nome" aria-label="Copiar nome MATERIAL {A}">MATERIAL {A}</button>',
+        celula,
+    )
+    # A linha cortável é uma só; o aviso do "Copiado" tem a região de leitor de tela e o chip.
+    assert celula.count("data-material-linha") == 1
+    assert 'role="status" data-copiado-voz' in texto and "data-copiado-aviso" in texto
+    cabeca = texto[: texto.index("</head>")]
+    assert re.search(r'<script src="[^"]*compras/js/itens\.js" defer></script>', cabeca)
+
+
+def test_a_linha_do_material_so_corta_na_tabela_larga_e_o_toque_abre_a_dica(client, logado, pedido):
+    celula = _linha_do_material(_abrir(client, pedido), A)[1]
+    linha = re.search(r"<span class=\"material-linha\"[^>]*>", celula).group(0)
+    assert 'data-dica-min-largura="1025"' in linha  # a dica do corte só vale acima de 1024px
+    assert "data-dica-sem-toque" not in linha  # o toque no nome abre a dica e também copia
+    css = (
+        Path(__file__).resolve().parent.parent / "compras/static/compras/css/compras.css"
+    ).read_text()
+    # As reticências (nowrap) estão só na tabela larga; até 1024px o nome quebra e aparece inteiro.
+    assert re.search(r"@media \(min-width: 1025px\) \{[^@]*copiavel-nome \{[^}]*nowrap", css)
+    fora = re.sub(r"@media \(min-width: 1025px\) \{.*?\n\}", "", css, flags=re.S)
+    assert "copiavel-nome" not in fora and "material-linha" not in fora
+
+
+def test_o_material_oculto_tem_so_o_botao_do_codigo_e_a_ressalva_fica_embaixo(client, logado):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "100", "ja_entrou": "30"},
+            {"item": 2, "codigo": B, "quantidade": "20"},
+        ]
+    )
+    Material.objects.filter(codigo=B).update(oculto=True)
+    celula = _linha_do_material(_abrir(client, pedido), B)[1]
+    assert celula.count("<button") == 1 and "Copiar nome" not in celula
+    # A ressalva fica fora da linha cortável: é um bloco próprio abaixo dela.
+    linha = re.search(r"<span class=\"material-linha\".*?</span>", celula, re.S).group(0)
+    assert "Indisponível" not in linha and "Indisponível" in celula
+
+
+def test_as_celulas_com_nota_usam_a_dica_propria_sem_title_e_focavel_so_no_valor(client, logado):
+    ontem = timezone.localdate() - timedelta(days=1)
+    pedido = importar_pedido(
+        [{"item": 1, "codigo": A, "quantidade": "100", "ja_entrou": "30", "anulado": "10"}],
+        data=timezone.localdate() - timedelta(days=5),
+    )
+    lancar(preparar(pedido, logado, {1: "10"}, nf="701", data=ontem))
+    texto = _abrir(client, pedido)
+    tabela = _secao(texto, "Itens")
+    assert "title=" not in tabela  # nenhum `title` nativo: a dica é a `data-dica`
+    celulas = _linha_do_material(texto, A)
+    for indice in (2, 6):  # Pedido (anulado) e Recebido (última entrega)
+        assert 'class="dica-valor" tabindex="0" data-dica-foco' in celulas[indice]
+        assert celulas[indice].count("tabindex") == 1  # só o valor, nunca a célula toda
+    # A célula com dica só vale acima de 1024px; o texto segue no DOM para o leitor de tela.
+    for rotulo in ("Pedido", "Recebido"):
+        abertura = _td(texto, rotulo)
+        assert "data-dica=" in abertura and 'data-dica-min-largura="1025"' in abertura
+    # Sem nota, nada de dica nem de tabindex.
+    assert "tabindex" not in celulas[3] and "data-dica" not in _td(texto, "Saldo")
+    # O script da dica e o do item estão no <head>, com defer.
+    cabeca = texto[: texto.index("</head>")]
+    assert re.search(r'<script src="[^"]*interface/js/dica\.js" defer></script>', cabeca)
+
+
+def test_o_estoque_pelo_outro_codigo_vira_dica_e_o_codigo_consultado_e_texto(client, logado):
+    novo = "006.011.021"
+    pedido = importar_pedido([{"item": 1, "codigo": A, "quantidade": "100"}])
+    Material.objects.filter(codigo=A).update(oculto=True)
+    Material.objects.create(
+        codigo=novo, nome="NOVO", unidade="CX", estoque=Decimal("12"), estoque_em=timezone.now()
+    )
+    ParDePara.objects.create(antigo=A, novo=novo, fator=1)
+    texto = _abrir(client, pedido)
+    celula = _linha_do_material(texto, A)[5]
+    assert f'data-dica="estoque pelo código {novo}"' in _td(texto, "Estoque atual")
+    # O texto visível leva o código em mono; a dica (`data-dica`) o leva como texto puro.
+    assert (
+        f'<span class="cel-sub cel-nota" id="nota-1-estoque-1">estoque pelo código '
+        f'<span class="mono">{novo}</span></span>'
+    ) in celula
+    assert _plano(celula).startswith("12 CX")
+    assert (
+        'class="dica-valor" tabindex="0" data-dica-foco '
+        'aria-describedby="nota-1-estoque-1">12 CX</span>' in celula
+    )
+
+
+def test_a_posicao_do_item_ausente_vira_dica_no_ja_entrou(client, logado):
+    pedido = importar_pedido(
+        [
+            {"item": 1, "codigo": A, "quantidade": "100"},
+            {"item": 2, "codigo": B, "quantidade": "20"},
+        ]
+    )
+    posicao = consultas.ultima_importacao_pedidos(pedido.exercicio)
+    sumico = Importacao.objects.create(
+        tipo=Importacao.Tipo.PEDIDOS_COMPRA,
+        situacao=Importacao.Situacao.SUCESSO,
+        inicio=posicao.inicio + timedelta(days=1),
+    )
+    item = pedido.itens.get(item=2)
+    item.ausente_desde = sumico
+    item.save()
+    texto = _abrir(client, pedido)
+    nota = f"posição de {_local(posicao.inicio, '%d/%m/%Y')}"
+    assert f'data-dica="{nota}"' in _td(texto, "Já entrou", nth=1)
+    assert "data-dica" not in _td(texto, "Já entrou", nth=0)
+
+
 def test_anulado_e_subpedido_viram_notas_so_quando_diferentes_de_zero(client, logado):
     pedido = importar_pedido(
         [
@@ -682,6 +887,16 @@ def test_anulado_e_subpedido_viram_notas_so_quando_diferentes_de_zero(client, lo
     assert _plano(_linha_do_material(texto, B)[2]) == "20 UN"
     itens = _plano(_secao(texto, "Itens"))
     assert itens.count("anulados") == 1 and itens.count("subpedido") == 1
+    # As notas da coluna Pedido são o `data-dica` da célula (as duas juntas) e o texto do leitor,
+    # não linhas a mais; o item sem notas não tem dica.
+    assert 'data-dica="10 anulados; subpedido 5"' in _td(texto, "Pedido", nth=0)
+    celula = _linha_do_material(texto, A)[2]
+    assert (
+        'class="dica-valor" tabindex="0" data-dica-foco '
+        'aria-describedby="nota-1-pedido-1 nota-1-pedido-2">100 UN</span>' in celula
+    )
+    assert celula.count("cel-nota") == 2
+    assert "data-dica" not in _td(texto, "Pedido", nth=1)
 
 
 def test_o_item_nao_tem_mais_o_disponivel_por_linha(client, logado, pedido):
@@ -718,13 +933,14 @@ def test_a_linha_do_material_tem_nome_ja_entrou_saldo_estoque_e_a_numeracao_orig
     assert _plano(celulas[3]) == "30"
     assert f"No SCPI · posição de {_local(posicao, '%d/%m %H:%M')}" in _plano(texto)
     assert _plano(celulas[4]) == "70"
-    # A data do estoque, a mesma em todos os materiais, vai no cabeçalho da coluna e no rótulo.
-    assert _plano(celulas[5]) == "12 · UN"
+    # A data do estoque, a mesma em todos os materiais, vai na aba "No SCPI" e no rótulo.
+    assert _plano(celulas[5]) == "12 UN"
     em = _local(agora, "%d/%m")
-    assert f"Estoque atual em {em}" in _plano(_secao(texto, "Itens"))
+    assert f"No SCPI · estoque em {em}" in _plano(_secao(texto, "Itens"))
     assert f'data-rotulo="Estoque atual em {em}"' in texto
-    assert _plano(celulas[7]) == "—"  # nenhuma entrega
-    assert _plano(celulas[9]) == "70"
+    assert _plano(celulas[6]) == "0"  # nada recebido pelo Central
+    assert "Última entrega" not in _plano(celulas[6])  # e, sem recebido, nenhuma dica de entrega
+    assert _plano(celulas[8]) == "70"  # o saldo livre
 
 
 def test_o_item_por_valor_tem_traco_no_central_e_a_nota_de_controle(client, logado):
@@ -737,16 +953,16 @@ def test_o_item_por_valor_tem_traco_no_central_e_a_nota_de_controle(client, loga
     celulas = _linha_do_material(_abrir(client, pedido), B)
     assert "Controle por valor" in _plano(celulas[1])
     assert _plano(celulas[2]).startswith("300")  # os valores do SCPI continuam
-    assert [_plano(celulas[n]) for n in (6, 7, 9)] == ["—", "—", "—"]  # recebido, entrega, livre
+    assert [_plano(celulas[n]) for n in (6, 8)] == ["—", "—"]  # recebido e livre
 
 
 def test_o_saldo_livre_so_fica_em_destaque_quando_o_pedido_aceita_recebimento(
     client, logado, pedido
 ):
-    destacado = _linha_do_material(_abrir(client, pedido), A)[9]
+    destacado = _linha_do_material(_abrir(client, pedido), A)[8]
     assert "<strong>50</strong>" in destacado
     servicos.travar_pedido(pedido.pk, "TELA", "O SCPI mudou: item 1.")
-    apagado = _linha_do_material(_abrir(client, pedido), A)[9]
+    apagado = _linha_do_material(_abrir(client, pedido), A)[8]
     assert _plano(apagado) == "50" and "<strong>" not in apagado
 
 
@@ -789,10 +1005,17 @@ def test_a_data_do_estoque_fica_na_linha_so_quando_difere_das_outras(client, log
     Material.objects.filter(codigo=A).update(estoque=Decimal("3"), estoque_em=agora)
     Material.objects.filter(codigo=B).update(estoque=Decimal("4"), estoque_em=antes)
     texto = _abrir(client, pedido)
-    assert _plano(_linha_do_material(texto, A)[5]) == f"3 · UN em {_local(agora, '%d/%m')}"
-    assert _plano(_linha_do_material(texto, B)[5]) == f"4 · UN em {_local(antes, '%d/%m')}"
+    assert _plano(_linha_do_material(texto, A)[5]) == f"3 UN estoque de {_local(agora, '%d/%m')}"
+    assert _plano(_linha_do_material(texto, B)[5]) == f"4 UN estoque de {_local(antes, '%d/%m')}"
     itens = _secao(texto, "Itens")
-    assert "Estoque atual em" not in _plano(itens) and "data-estoque-em" not in itens
+    assert "estoque em" not in _plano(itens).lower() and "data-estoque-em" not in itens
+    # A nota é o `data-dica` da célula (a mesma que o leitor de tela lê), não uma linha a mais.
+    celula = _td(texto, "Estoque atual")
+    assert f'data-dica="estoque de {_local(agora, "%d/%m")}"' in celula
+    assert (
+        'class="dica-valor" tabindex="0" data-dica-foco '
+        'aria-describedby="nota-1-estoque-1">3 UN</span>' in _linha_do_material(texto, A)[5]
+    )
 
 
 def test_os_servicos_ficam_num_details_depois_dos_materiais_e_aberto_sem_material(client, logado):

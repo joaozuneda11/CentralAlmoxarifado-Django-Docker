@@ -207,7 +207,8 @@ def test_servico_em_segundo_plano_no_detalhe_e_no_recebimento(client, logado):
         texto = client.get(url).text
         assert texto.count('<tr class="texto-secundario texto-pequeno">') == 1
         assert 'Serviço · <span class="mono">800.004.002</span>' in texto
-        assert texto.index(f'<span class="mono">{A}</span>') < texto.index("Serviço ·")
+        # No detalhe o código é o botão que copia; no recebimento, o texto simples.
+        assert texto.index(f">{A}</") < texto.index("Serviço ·")
 
 
 def test_outras_traz_a_nao_confirmada_e_anulados_fica_vazio_com_o_aviso(client, logado):
